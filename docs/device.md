@@ -1,0 +1,32 @@
+# Device notes
+
+## Target device
+**Kindle 4 "NoTouch" (model D01100)**, identified from its serial number. It was first thought to
+be a Paperwhite.
+
+| Field | Value |
+|---|---|
+| Generation | Kindle 4 (2011/2012), non-touch, 6" e-ink |
+| Serial prefix | `9023` (maps to Kindle 4 on MobileRead's serial table) |
+| USB ID | `1949:0004` (Amazon, mass storage) |
+| Firmware | ? (expected 4.1.x; read it from Settings → Device Info) |
+| Resolution | 600×800, 16 grays |
+| Jailbroken | no |
+
+The K4 jailbreak doesn't depend on the firmware version, so the original research notes apply.
+
+## Scan log
+
+### 2026-12-06: first scan
+- Nothing detected, and no Amazon device had ever connected to this PC, so the cable was charge-only.
+
+### 2026-12-06: second scan (new cable)
+- It enumerates as `USB\VID_1949&PID_0004`, "Kindle Internal Storage USB Device", and Windows
+  assigned it drive E:.
+- **But the disk reports `No Media` / 0 bytes**, so Windows can't read the filesystem yet.
+  The USB link works, but the Kindle isn't exporting its storage. Likely causes:
+  - The Kindle isn't in USB drive mode yet. Wake it; it should switch to a "USB Drive Mode" screen.
+  - The battery is flat. It has to charge for a while before it will mount.
+  - Storage was ejected on the device side. Unplug and replug.
+- Once it mounts: read `E:\system\version.txt` (if present) and the firmware version on the
+  Device Info screen.

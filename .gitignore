@@ -1,0 +1,12 @@
+# rendered output
+out/
+*.png.tmp
+
+# secrets
+.env
+*.key
+id_*
+
+# python
+__pycache__/
+.venv/
