@@ -3,7 +3,12 @@
 ## 0. Identify the device ⬅ current
 - [x] Get the Kindle to enumerate on the PC (new data cable works: `1949:0004`)
 - [x] Identify model: Kindle 4 NoTouch, D01100 (serial prefix `9023`)
-- [ ] Get the storage to mount (currently "No Media"; see docs/device.md)
+- [ ] Get the storage to mount. It's blocked by a forgotten passcode, and the reset code `111222777`
+      was rejected. Recovery via the serial console: see [docs/serial-recovery.md](docs/serial-recovery.md)
+  - [ ] Buy a 1.8V USB-serial adapter and soldering supplies
+  - [ ] Open the case, find P2, solder GND/RxD/TxD
+  - [ ] Capture the boot log, then get a shell
+  - [ ] Clear the passcode or factory reset
 - [ ] Record the firmware version (Settings → Device Info). The K4 jailbreak works on any firmware,
       so this is just for the record.
 

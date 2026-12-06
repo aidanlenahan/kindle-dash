@@ -28,5 +28,10 @@ The K4 jailbreak doesn't depend on the firmware version, so the original researc
   - The Kindle isn't in USB drive mode yet. Wake it; it should switch to a "USB Drive Mode" screen.
   - The battery is flat. It has to charge for a while before it will mount.
   - Storage was ejected on the device side. Unplug and replug.
+- **Cause found:** the device has a passcode lock. A locked Kindle doesn't export its storage over USB.
+  Unlock it on the device to mount. If the passcode is unknown, enter `111222777` at the prompt
+  to factory reset. That wipes the content and deregisters the device, which is fine for a
+  dashboard.
+- Model D01100 is confirmed from the label on the back.
 - Once it mounts: read `E:\system\version.txt` (if present) and the firmware version on the
   Device Info screen.
