@@ -19,7 +19,7 @@ ensure_keys() {
 if [ "$MODE" = "stop" ]; then
     rm -f "$FLAG"
     lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1
-    /etc/init.d/framework start >/dev/null 2>&1 &
+    ( /etc/init.d/webreaderd start; /etc/init.d/browserd start; /etc/init.d/framework start ) >/dev/null 2>&1 &
     exit 0
 fi
 
@@ -32,6 +32,10 @@ ensure_keys
 if [ ! -f "$FLAG" ]; then
     lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1
     /etc/init.d/framework stop >/dev/null 2>&1
+    # webreader/browserd survive a framework stop and keep the keypad (event0) open,
+    # which swallows the page and Menu buttons. The dashboard needs neither.
+    /etc/init.d/browserd stop >/dev/null 2>&1
+    /etc/init.d/webreaderd stop >/dev/null 2>&1
     touch "$FLAG"
     MODE=full
 fi

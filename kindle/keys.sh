@@ -65,7 +65,10 @@ send() {
 
 handle() {
     key=$(keyname "$1")
-    [ -z "$key" ] && return
+    if [ -z "$key" ]; then
+        log "unmapped key code $1"
+        return
+    fi
     if [ ! -f "$FLAG" ]; then
         # Normal Kindle mode: only a double-press of Home (within ~2 s) brings the dashboard back.
         [ "$key" = "home" ] || return

@@ -33,7 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import requests
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 W, H = 600, 800
 M = 36  # side margin
@@ -95,6 +95,7 @@ def settings(cfg: dict) -> dict:
         "units": "C" if w.get("temperature_unit", "fahrenheit").startswith("c") else "F",
         "clock24": bool(d.get("clock_24h", False)),
         "full_refresh": int(d.get("full_refresh_minutes", 30)),
+        "theme": d.get("theme", "light"),   # light | dark | auto (dark from sunset to sunrise)
     }
     s.update(read_json("settings.json", {}))
     return s
@@ -286,6 +287,22 @@ def sun_times(wx: dict, clock24: bool) -> str:
         return f"Sunrise {short_time(rise, clock24)}  ·  Sunset {short_time(sset, clock24)}"
     except (KeyError, IndexError, ValueError):
         return ""
+
+
+THEMES = ["light", "dark", "auto"]
+THEME_LABELS = {"light": "Light", "dark": "Dark", "auto": "Auto (dark after sunset)"}
+
+
+def is_dark(s: dict, wx: dict | None, now: datetime) -> bool:
+    theme = s.get("theme", "light")
+    if theme != "auto":
+        return theme == "dark"
+    try:
+        rise = datetime.fromisoformat(wx["daily"]["sunrise"][0])
+        sset = datetime.fromisoformat(wx["daily"]["sunset"][0])
+        return now < rise or now >= sset
+    except (TypeError, KeyError, IndexError, ValueError):
+        return now.hour >= 21 or now.hour < 7
 
 
 def page_dots(d: ImageDraw.ImageDraw, idx: int) -> None:
@@ -514,7 +531,9 @@ def menu_tree(s: dict) -> dict:
                 {"label": zip_label, "act": ("editzip", None)},
                 {"label": f"Units: °{s['units']}", "act": ("units", None)},
                 {"label": f"Clock: {'24-hour' if s['clock24'] else '12-hour'}", "act": ("clock", None)},
-                {"label": f"Full refresh: every {s['full_refresh']} min", "act": ("fullrefresh", None)},
+                {"label": f"Theme: {THEME_LABELS.get(s['theme'], s['theme'])}", "act": ("theme", None)},
+                {"label": f"Full refresh: every {s['full_refresh']} min" if s["full_refresh"] else "Full refresh: off",
+                 "act": ("fullrefresh", None)},
             ]}},
             {"label": "Refresh screen", "act": ("refresh", None)},
             {"label": "Use as a Kindle", "act": ("kindle", None),
@@ -597,6 +616,8 @@ def render(cfg: dict, ui: dict | None = None, battery: str | None = None) -> Ima
         draw_zip_editor(d, ui)
     elif ui.get("menu"):
         draw_menu(d, ui, s)
+    if is_dark(s, wx, now):
+        img = ImageOps.invert(img)
     return img
 
 
@@ -685,6 +706,10 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
                 elif kind == "clock":
                     save_setting(clock24=not s["clock24"])
                     close = False
+                elif kind == "theme":
+                    cur = s["theme"] if s["theme"] in THEMES else "light"
+                    save_setting(theme=THEMES[(THEMES.index(cur) + 1) % len(THEMES)])
+                    close, refresh = False, "full"
                 elif kind == "fullrefresh":
                     opts = [15, 30, 60, 0]
                     save_setting(full_refresh=opts[(opts.index(s["full_refresh"]) + 1) % len(opts)]
@@ -774,14 +799,17 @@ def push(cfg: dict, refresh: str = "partial") -> None:
 
 def minute_loop(cfg: dict) -> None:
     done_before: set[str] = set()
+    dark_before: bool | None = None
     while True:
         time.sleep(60 - (time.time() % 60) + 0.2)
         cfg = load_config()
         s = settings(cfg)
         now = datetime.now()
         done_now = {t["name"] for t in active_timers() if t["done"]}
-        full = bool(done_now - done_before) or (s["full_refresh"] and (now.hour * 60 + now.minute) % s["full_refresh"] == 0)
-        done_before = done_now
+        dark_now = is_dark(s, safe_weather(s)[0], now)
+        full = (bool(done_now - done_before) or dark_now != dark_before
+                or (s["full_refresh"] and (now.hour * 60 + now.minute) % s["full_refresh"] == 0))
+        done_before, dark_before = done_now, dark_now
         try:
             push(cfg, "full" if full else "partial")
         except Exception as e:

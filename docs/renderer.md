@@ -18,6 +18,8 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
   `state/timers.json`). The Kindle only forwards key presses and draws PNGs.
 - Response headers: `X-Kdash-Refresh: partial|full`, `X-Kdash-Action: draw|kindle|reboot|takeover`.
 - Only the Kindle's IP and localhost may call `/key` (`[server] allow` in config.toml).
+- On takeover, `show.sh` also stops `webreaderd` and `browserd`: they survive a framework stop and keep
+  the keypad (`event0`) open, which swallowed the page and Menu buttons. "Use as a Kindle" starts them again.
 - On each push, `show.sh` restarts `keys.sh` (via `start-stop-daemon -b`) if it isn't running, so after a
   Kindle reboot, buttons work again within a minute, with no changes to the Kindle's root filesystem.
 
@@ -43,11 +45,14 @@ up 103, down 108, left 105, right 106, press 194.
 4. **Timers**: running timers with progress bars, and a 5-way preset grid (5/10/15/25/45/60 min, Clear all).
 5. **Calendar**: month grid with today circled, day of year, ISO week, moon phase, sunrise/sunset.
 
+Dark mode inverts the finished frame (`ImageOps.invert`). Auto switches at today's sunset/sunrise
+(9pm–7am without weather data), and the switch triggers a full refresh.
+
 A full refresh happens on every screen change, when a timer finishes, and every N minutes (a setting).
 
 ## Menu
-Go to screen ▸ · Start a timer ▸ · Settings ▸ (ZIP code, units °F/°C, 12/24-hour clock, full refresh
-interval) · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
+Go to screen ▸ · Start a timer ▸ · Settings ▸ (ZIP code, units °F/°C, 12/24-hour clock, theme
+Light/Dark/Auto, full refresh interval) · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
 the dashboard back) · Restart Kindle ▸ (confirm) · Close menu.
 
 ZIP codes are looked up with zippopotam.us (no key), then weather comes from Open-Meteo for those coordinates.
