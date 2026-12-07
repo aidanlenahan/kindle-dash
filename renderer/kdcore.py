@@ -136,6 +136,7 @@ def ui_state() -> dict:
     ui.setdefault("tsel", 0)           # timers screen: grid slot (int) or "t:<timer id>"
     ui.setdefault("asleep", False)     # screen timeout reached: sleep screen, no minute updates
     ui.setdefault("last_key", datetime.now().isoformat(timespec="seconds"))
+    ui.setdefault("alert", None)       # timer-done modal: {"head", "lines", "at", "until"}
     return ui
 
 

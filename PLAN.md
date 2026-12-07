@@ -38,6 +38,9 @@
       clocks, on this day, headlines, homelab
 - [x] Screens menu with Browse (9 thumbnails a page) and a Home-button shortcut; orientation setting
 - [x] Timers: max 4, repeats allowed, Back stops / Keyboard restarts, 5-min DONE, 6–8 presets
+- [x] Timer done: ~5 s inverted flash on the Kindle, then an alert box (Back dismisses, clears after 30 s)
+- [x] Confirm before switching to the Kindle UI (menu or double Home); double Home in the Kindle UI comes back
+- [x] Offline clock on the Kindle when the renderer is silent for 150 s; 5-way press → Kindle UI
 - [ ] Calendar: add the ICS link to config.toml (agenda screen and calendar dots are ready)
 - [ ] Eventually: show tasks from my own open-source Todoist remake (probably `../todontist`), next to the events
 - [ ] Other widgets?

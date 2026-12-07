@@ -19,7 +19,9 @@ Config: $KDASH_HOME/config.toml (defaults). Settings changed on the Kindle: stat
 from __future__ import annotations
 
 import io
+import shlex
 import subprocess
+import tarfile
 import sys
 import threading
 import time
@@ -38,6 +40,17 @@ from kdcore import (HOME, LOCK, MAX_TIMERS, ORIENT_LABELS, ORIENTATIONS, PRESET_
                     ui_state, write_json, zip_lookup)
 from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, screen_sleep, tx
 
+def posix_tz() -> str:
+    """The renderer's time zone as a POSIX TZ string (last line of the zoneinfo file), for the Kindle."""
+    try:
+        return Path("/etc/localtime").read_bytes().rstrip(b"\n").rsplit(b"\n", 1)[-1].decode()
+    except OSError:
+        return "UTC0"
+
+
+POSIX_TZ = posix_tz()
+ALERT_SECONDS = 30     # the timer-done modal stays this long (the flashing takes the first ~5 s)
+DOUBLE_HOME = 1.5      # seconds between two Home presses that count as a double-press
 PAGE_ROWS = 8          # menu rows per page; longer menus get pages (page buttons flip)
 BROWSE_PER_PAGE = 9    # screen browser: 3x3 thumbnails per page
 HOME_HINT = "Press Home on your favorite screen to make it the Home button"
@@ -101,7 +114,11 @@ def menu_tree(s: dict) -> dict:
                  "hint": f"Pick {PRESET_MIN} to {PRESET_MAX}  ·  press to show or hide on the Timers screen"}
                 for m in PRESET_CHOICES[i:i + 7]]} for i in range(0, len(PRESET_CHOICES), 7)]}},
             {"label": "Refresh screen", "act": ("refresh", None)},
-            {"label": "Use as a Kindle", "act": ("kindle", None), "hint": "Double-press Home to come back"},
+            {"label": "Use as a Kindle", "id": "tokindle", "sub": {"title": "Switch to the Kindle UI?", "items": [
+                {"label": "No, stay on the dashboard", "act": ("close", None)},
+                {"label": "Yes, use as a Kindle", "act": ("kindle", None),
+                 "hint": "Double-press Home there to come back to the dashboard"}]},
+             "hint": "Shortcut: double-press Home"},
             {"label": "Restart Kindle", "sub": {"title": "Restart the Kindle?", "items": [
                 {"label": "No, go back", "act": ("back", None)},
                 {"label": "Yes, restart now", "act": ("reboot", None)}]}},
@@ -278,6 +295,64 @@ def keys_browse(key, ui, s) -> str:
     return "full" if sel // BROWSE_PER_PAGE != page0 // BROWSE_PER_PAGE else "partial"
 
 
+# ======================================================================= timer-done alert
+
+def fmt_dur(secs: int) -> str:
+    if secs < 60:
+        return f"{secs} s"
+    h, m = divmod(round(secs / 60), 60)
+    return f"{h} h {m} min" if h and m else f"{h} h" if h else f"{m} min"
+
+
+def alert_text(fired: list[dict]) -> dict:
+    if len(fired) == 1:
+        return {"head": "Timer done", "lines": [fired[0]["name"], f"{fmt_dur(fired[0]['secs'])} timer"]}
+    return {"head": f"{len(fired)} timers done",
+            "lines": [f"{t['name']}  ·  {fmt_dur(t['secs'])}" for t in fired[:4]]}
+
+
+def draw_alert(c: Ctx) -> None:
+    """The modal left over the current screen after the flashing: name, duration, time, Back hint."""
+    al = c.ui["alert"]
+    n = len(al["lines"])
+    h = 190 + 56 * n
+    top = (c.H - 60 - h) / 2
+    draw_panel(c, al["head"], top, top + h)
+    y = top + 110
+    for i, line in enumerate(al["lines"]):
+        tx(c, (c.W / 2, y), line, "bold" if i == 0 else "regular", 40 if i == 0 else 30, anchor="ms", maxw=c.W - 80)
+        y += 56
+    tx(c, (c.W / 2, top + h - 50), f"Finished at {al['at']}", "regular", 22, 60, "ms")
+    tx(c, (c.W / 2, top + h - 18), "Back: dismiss", "bold", 20, anchor="ms")
+
+
+def alert_frame(s: dict, al: dict, now: datetime) -> Image.Image:
+    """Full-screen flash frame, white on black (its inverse is the other frame)."""
+    W, H = dims(s)
+    img = Image.new("L", (W, H), 0)
+    c = Ctx(ImageDraw.Draw(img), W, H, now, s, None, None, {}, {})
+    tx(c, (W / 2, H * 0.2), al["head"].upper(), "bold", 46, 255, "ms", maxw=W - 2 * M)
+    y = H * 0.2 + 40
+    if len(al["lines"]) == 2 and "·" not in al["lines"][0]:
+        tx(c, (W / 2, H * 0.47), al["lines"][0], "bold", 120, 255, "ms", maxw=W - 2 * M)
+        tx(c, (W / 2, H * 0.47 + 70), al["lines"][1], "regular", 40, 255, "ms", maxw=W - 2 * M)
+    else:
+        for line in al["lines"]:
+            y += 70
+            tx(c, (W / 2, y), line, "bold", 44, 255, "ms", maxw=W - 2 * M)
+    c.d.line([M * 2, H - 170, W - M * 2, H - 170], fill=255, width=3)
+    tx(c, (W / 2, H - 70), short_time(now, s["clock24"]), "bold", 80, 255, "ms")
+    return img
+
+
+def to_device(img: Image.Image, s: dict) -> Image.Image:
+    if s["orientation"] == "land_left":
+        return img.rotate(90, expand=True)
+    if s["orientation"] == "land_right":
+        return img.rotate(-90, expand=True)
+    return img
+
+
 # ======================================================================= render
 
 def page_dots(c: Ctx, idx: int) -> None:
@@ -331,6 +406,8 @@ def render_logical(cfg: dict, ui: dict, battery: str | None = None) -> Image.Ima
             draw_browse(c)
         elif ui.get("menu"):
             draw_menu(c)
+        if ui.get("alert"):
+            draw_alert(c)
     if is_dark(s, wx, now):
         img = ImageOps.invert(img)
     return img
@@ -339,13 +416,7 @@ def render_logical(cfg: dict, ui: dict, battery: str | None = None) -> Image.Ima
 def render(cfg: dict, ui: dict | None = None, battery: str | None = None) -> Image.Image:
     """The frame for the Kindle's 600x800 framebuffer (landscape frames are rotated to match)."""
     ui = ui or ui_state()
-    img = render_logical(cfg, ui, battery)
-    o = settings(cfg)["orientation"]
-    if o == "land_left":
-        img = img.rotate(90, expand=True)
-    elif o == "land_right":
-        img = img.rotate(-90, expand=True)
-    return img
+    return to_device(render_logical(cfg, ui, battery), settings(cfg))
 
 
 def png_bytes(img: Image.Image) -> bytes:
@@ -380,6 +451,21 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
         ui["asleep"] = False
         write_json("ui.json", ui)
         return ui, None, "full"
+
+    if ui.get("alert") and key == "back":    # ---- timer-done modal
+        ui["alert"] = None
+        write_json("ui.json", ui)
+        return ui, None, "full"
+
+    if key == "home":                        # ---- double-press Home: confirm switching to the Kindle UI
+        t = time.time()
+        if t - ui.get("last_home", 0) <= DOUBLE_HOME:
+            top = menu_tree(s)["items"]
+            idx = next(i for i, it in enumerate(top) if it.get("id") == "tokindle")
+            ui.update(last_home=0, menu={"path": [idx], "sel": 0}, browse=None, edit=None)
+            write_json("ui.json", ui)
+            return ui, None, "partial"
+        ui["last_home"] = t
 
     if ui.get("edit"):                       # ---- ZIP editor
         ed = ui["edit"]
@@ -559,17 +645,50 @@ def _push(cfg: dict, refresh: str) -> None:
     with LOCK:
         ui = ui_state()
         if refresh == "ensure" or ui["mode"] == "kindle":
-            res = subprocess.run(ssh_cmd(cfg, "sh /mnt/us/kdash/show.sh ensure"), capture_output=True, timeout=30)
+            res = subprocess.run(ssh_cmd(cfg, show_cmd(cfg, "ensure")), capture_output=True, timeout=30)
             save_power(res.stdout)
+            if b"kdash-redraw" in res.stdout and ui["mode"] == "dash":   # offline clock was up: redraw
+                _push(cfg, "full")
             return
         battery = read_json("kindle.json", {}).get("battery")
         data = png_bytes(render(cfg, ui, battery))
         write_json("ui.json", ui)   # toast consumed
-    res = subprocess.run(ssh_cmd(cfg, f"cat > /var/tmp/kdash.png && sh /mnt/us/kdash/show.sh {refresh}"),
+    res = subprocess.run(ssh_cmd(cfg, f"cat > /var/tmp/kdash.png && {show_cmd(cfg, refresh)}"),
                          input=data, capture_output=True, timeout=40)
     if res.returncode != 0:
         raise RuntimeError(f"push failed ({res.returncode}): {res.stderr.decode(errors='replace').strip()[-200:]}")
     save_power(res.stdout)
+
+
+def show_cmd(cfg: dict, mode: str) -> str:
+    """show.sh with the clock settings the Kindle's offline clock needs if the renderer goes away."""
+    s = settings(cfg)
+    return f"KDASH_TZ={shlex.quote(POSIX_TZ)} KDASH_24={int(s['clock24'])} sh /mnt/us/kdash/show.sh {mode}"
+
+
+def push_alert(cfg: dict, fired: list[dict], now: datetime) -> None:
+    """Timer done: send the flash frames and the frame with the modal in one SSH call; the Kindle flashes."""
+    s = settings(cfg)
+    with PUSH_LOCK:
+        with LOCK:
+            ui = ui_state()
+            al = ui["alert"]
+            a = alert_frame(s, al, now)
+            frames = {"kdash-flash-a.png": to_device(a, s), "kdash-flash-b.png": to_device(ImageOps.invert(a), s),
+                      "kdash.png": render(cfg, ui, read_json("kindle.json", {}).get("battery"))}
+            write_json("ui.json", ui)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            for name, img in frames.items():
+                data = png_bytes(img)
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        res = subprocess.run(ssh_cmd(cfg, f"tar -xf - -C /var/tmp && {show_cmd(cfg, 'flash')}"),
+                             input=buf.getvalue(), capture_output=True, timeout=40)
+        if res.returncode != 0:
+            raise RuntimeError(f"alert push failed: {res.stderr.decode(errors='replace').strip()[-200:]}")
+        save_power(res.stdout)
 
 
 def save_power(out: bytes) -> None:
@@ -614,7 +733,27 @@ def watch_loop(cfg: dict) -> None:
                 print(f"{now:%H:%M:%S} timer done: {t['name']}", flush=True)
                 start = datetime.fromisoformat(t.get("start", t["end"]))
                 alert(cfg, s, "Timer finished", f"{t['name']} timer is done (started {short_time(start, s['clock24'])})")
-                events.append(f"Timer done: {t['name']}")
+            if fired:
+                for t in fired:
+                    t.setdefault("secs", int((datetime.fromisoformat(t["end"]) - datetime.fromisoformat(
+                        t.get("start", t["end"]))).total_seconds()))
+                with LOCK:
+                    ui = ui_state()
+                    if ui["mode"] == "dash":
+                        ui.update(asleep=False, last_key=now.isoformat(timespec="seconds"),
+                                  alert={**alert_text(fired), "at": short_time(now, s["clock24"]),
+                                         "until": (now + timedelta(seconds=ALERT_SECONDS)).isoformat(timespec="seconds")})
+                        write_json("ui.json", ui)
+                if ui["mode"] == "dash":
+                    push_alert(cfg, fired, now)
+            with LOCK:                                   # the modal clears itself
+                ui = ui_state()
+                expired = ui.get("alert") and datetime.fromisoformat(ui["alert"]["until"]) <= now
+                if expired:
+                    ui["alert"] = None
+                    write_json("ui.json", ui)
+            if expired:
+                push(cfg, "full")
             msg = pomo_tick(cfg, now)
             if msg:
                 print(f"{now:%H:%M:%S} pomodoro: {msg}", flush=True)

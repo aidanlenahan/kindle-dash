@@ -16,6 +16,7 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
 ```
 - **The renderer owns all state** (`state/ui.json`: mode, screen, menu, ZIP editor; `state/settings.json`;
   `state/timers.json`). The Kindle only forwards key presses and draws PNGs.
+- `show.sh` modes: `partial`, `full`, `flash` (timer alert), `ensure` (daemon + power only), `stop`.
 - Response headers: `X-Kdash-Refresh: partial|full`, `X-Kdash-Action: draw|kindle|reboot|takeover`.
 - Only the Kindle's IP and localhost may call `/key` (`[server] allow` in config.toml).
 - `keys.sh` keeps each input device open for the whole loop (`exec 3<dev`, then `dd bs=16 count=1 <&3`).
@@ -35,10 +36,11 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
 | 5-way press | used by interactive screens | select | open the screen | save, looks up the ZIP |
 | Menu (☰) | open menu | close | close all | cancel |
 | Back | go to your Home screen (Timers: stops the selected timer) | up a level / close | back to the menu | cancel |
-| Home | go to your Home screen | close, go Home; **on a screen in Screens ▸: make it the Home button** | make it the Home button | – |
+| Home | go to your Home screen; **double-press: "Switch to the Kindle UI?"** | close, go Home; **on a screen in Screens ▸: make it the Home button** | make it the Home button | – |
 | Keyboard | full refresh (Timers: restart the selected timer) | – | – | – |
 
-On the sleep screen, any button only wakes the dashboard. In landscape the 5-way follows the screen
+On the sleep screen, any button only wakes the dashboard. While a timer alert flashes, any button stops
+the flash; Back dismisses the alert box. In landscape the 5-way follows the screen
 (pushing toward what's now "up" on screen moves up).
 
 Key codes: pgback 104 (left) / 193 (right), pgfwd 109 (left) / 191 (right), home 102, back 158, menu 139,
@@ -91,8 +93,8 @@ panel; the page buttons flip pages and the 5-way also scrolls across them.
 
 **Screens ▸** (Browse screens, then every screen; ★ marks the Home button's screen; the hint at the bottom
 says *Press Home on your favorite screen to make it the Home button*) · Start a timer ▸ · Settings ▸ ·
-Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring the dashboard
-back) · Restart Kindle ▸ (confirm) · Close menu.
+Refresh screen · **Use as a Kindle ▸** (asks "Switch to the Kindle UI?", No / Yes; Yes restores the normal
+UI) · Restart Kindle ▸ (confirm) · Close menu.
 
 **Browse screens** shows live thumbnails, 9 per page (page buttons flip); press opens one, Home makes it
 the Home button, Back returns to the menu.
@@ -114,6 +116,25 @@ timeout is "never" wakes it.
 in the menu hint) to subscribe to in the ntfy app, and **Send a test alert**. A watcher checks timers and
 the focus timer every 5 s and the message board every 30 s; on an event it alerts, wakes the screen and
 pushes a full frame at once. Server, a fixed topic, a token and priority can go in `[ntfy]` in config.toml.
+
+## Switching between the dashboard and the Kindle UI
+- **To the Kindle UI:** Menu ▸ Use as a Kindle, or double-press Home (within 1.5 s) on the dashboard. Both
+  open the same confirmation; the cursor starts on "No, stay on the dashboard".
+- **Back to the dashboard:** double-press Home (within 2 s) in the normal Kindle UI. `keys.sh` still sees
+  the keypad while the framework runs (it doesn't grab the device). If the renderer can't be reached, a
+  note says so at the bottom of the screen.
+
+## Timer done alert
+When a timer finishes, the renderer pushes two inverted frames (timer name, its length, the time) and
+`show.sh flash` alternates them with full refreshes for about 5 s, then draws the screen with an alert box
+over it ("Timer done", or "3 timers done" with each listed). Back dismisses the box; it clears itself after
+30 s. Any button stops the flash early. It wakes a sleeping dashboard, and ntfy alerts still go out.
+
+## Offline clock
+Each push stamps `/var/tmp/kdash.lastpush` (uptime) and passes the renderer's POSIX time zone and 12/24 h
+setting (`KDASH_TZ`, `KDASH_24`). If nothing arrives for 150 s, `keys.sh` draws a clock (date, time,
+"Offline since …") and updates it each minute. Pressing the 5-way there switches to the Kindle UI. When the
+renderer comes back, its next push sees the marker, and it redraws in full.
 
 ZIP codes are looked up with zippopotam.us (no key), then weather comes from Open-Meteo for those coordinates.
 
