@@ -33,5 +33,22 @@ The K4 jailbreak doesn't depend on the firmware version, so the original researc
   to factory reset. That wipes the content and deregisters the device, which is fine for a
   dashboard.
 - Model D01100 is confirmed from the label on the back.
+- It was bought on eBay listed as locked, so the seller doesn't know the passcode. The hint is
+  "housenumber".
+- Reset codes:
+  - `111222777`: rejected
+  - `111333777`: not tried
+  - **`resetmykindle`: worked** (factory reset, passcode cleared, 2026-12-06)
+
+### 2026-12-06: third scan (after reset)
+- It mounts as **E:, label `Kindle`, FAT32, 1.46 GB, nearly all free**.
+- Contents are factory clean: `documents/Kindle_Users_Guide.azw`, `system/` (reader prefs and search
+  index), `DONT_HALT_ON_REPAIR`. Timestamps are 2015-03-01, so the clock was reset when the battery died.
+- No firmware version file shows on the USB drive. Read it on the device instead:
+  Menu → Settings, where the version appears at the bottom of the page.
+- Not registered to an Amazon account (deliberately). Wi-Fi is connected.
+
+- Serial recovery is no longer needed. [serial-recovery.md](serial-recovery.md) is kept in case
+  it gets bricked later.
 - Once it mounts: read `E:\system\version.txt` (if present) and the firmware version on the
   Device Info screen.
