@@ -51,6 +51,53 @@ Check the MD5 after downloading.
 - If it seems to hang on the diags screen during reboot, that's normal; wait it out.
 - Don't leave custom `.bin` files on the drive when rebooting out of diags.
 
+## USBNetwork download check (2026-12-06)
+- `kindle-usbnetwork-0.57.N-r18979.tar.xz`: MD5 matched (`de69e4fc…f9a7`).
+- K4 installer: `USBNetwork/Update_usbnetwork_0.57.N_k4_install.bin` (15.0 MB, `SP01` signed envelope).
+- **README_FIRST says snapshot packages "*need* to be installed via MRPI"**, not through
+  "Update Your Kindle". On a K4, MRPI needs KUAL, and KUAL needs MKK (the Kindlet developer kit).
+- K4 defaults: host `192.168.15.201`, Kindle `192.168.15.244`. Enable it with `;debugOn`, then
+  `~usbNetwork` in the home-screen search bar. Over USB with Wi-Fi mode off, SSH accepts any
+  password. Over Wi-Fi it checks, so use key auth (`usbnet/etc/authorized_keys`).
+  Keep `USE_VOLUMD=true` on K4. Avoid booting while plugged into a PC.
+
+## MKK + KUAL + MRPI download check (2026-12-06)
+| Package | Archive | MD5 | K4 file |
+|---|---|---|---|
+| MKK | `kindle-mkk-20141129-r18833.tar.xz` (295 KB) | `8af8c2a4…c4dd02`, matches the thread | `DevCerts/Update_mkk-20141129-k4-ALL_install.bin`, installed with Update Your Kindle |
+| KUAL | `KUAL-v2.7.37-gfcb45b5-20250419.tar.xz` (220 KB) | `2cedb9b8…9042d5` (none published) | `KUAL-KDK-1.0.azw2`, goes in `documents/` |
+| MRPI | `kual-mrinstaller-1.7.N-r19303.tar.xz` (1.7 MB) | `03bb0458…e05239` (none published) | `extensions/MRInstaller/`, goes at the drive root; it handles legacy K4 using its `mrpi-K3` binaries |
+
+- The MKK legacy installer only copies a merged `developer.keystore` → `/var/local/java/keystore/`
+  and `json_simple-1.1.jar` → `/opt/amazon/ebook/lib/`.
+- MKK FAQ: if a Kindlet throws popups, either a silent OTA update happened or the device was deregistered.
+  Fix: reinstall MKK.
+
+### Install order
+1. `Update_mkk-20141129-k4-ALL_install.bin` → `E:\`. Eject, then Menu → Settings → Menu → Update Your Kindle.
+2. `KUAL-KDK-1.0.azw2` → `E:\documents\`, `extensions\MRInstaller\` → `E:\extensions\`.
+3. Create `E:\mrpackages\` and put `Update_usbnetwork_0.57.N_k4_install.bin` in it.
+4. Open the KUAL book → Helper → **Install MR Packages**.
+
+## KUAL problem: "not signed by an authorized developer" (2026-12-07)
+MKK installed fine (Update Your Kindle ran), but KUAL-KDK-1.0 still refuses to launch after a restart.
+What MobileRead threads from 2023–2026 identify:
+- The `developer.keystore` shipped in MKK 20141129 **expired on 2025-04-17** (NiLuJe's Snapshots post
+  p=4506164). NiLuJe posted an untested replacement, `DevCerts-20250419-KeyStore.zip`, plus
+  `mr-public/KUAL/developer.keystore`.
+- Amazon **strips the Kindlet DevCerts from unregistered Kindles that go online**. Reinstalling in
+  airplane mode only helps temporarily.
+- The most durable K4 fix reported: airplane mode → reinstall MKK/DevCerts → run LunarEclipse's
+  "block Amazon via hosts file" script (t=370520, v1.0.1; Darthagnon's fork on GitHub) → Wi-Fi back on.
+  It needs KUAL or SSH to run.
+- `;log mrpi` (launching MRPI without KUAL) is a K5-jailbreak hook and isn't available on the K4.
+
+**Decision: KUAL isn't needed for the dashboard.** Install USBNetwork with the native updater instead,
+then (optionally) fix KUAL later over SSH, where the block script can run directly.
+- USBNetwork's `install.sh` is an ordinary OTA script: it unpacks `usbnet.tar.xz` to `/mnt/us/usbnet`,
+  sets the K4 IPs and `USE_VOLUMD=true`, and links binaries. Its `SP01` signature is the same kind as
+  the MKK package that installed natively without trouble.
+
 ## After the jailbreak
 - Install USBNetwork: copy the K4 `Update_*_install.bin` to the root, then
   **Menu → Settings → Menu → Update Your Kindle**. Then follow its `README_FIRST.txt`.
