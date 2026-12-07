@@ -19,14 +19,17 @@
 
 ## 2. Display pipeline
 - [x] Test drawing a static 600×800 PNG with `eips -g` (tools/testcard.py, verified with fbgrab)
-- [ ] Stop the framework/screensaver from overwriting the screen
-- [ ] Write a fetch → draw → suspend loop with an RTC wake-up timer
+- [x] Stop the framework/screensaver from overwriting the screen (`kindle/show.sh`: preventScreenSaver + framework stop)
+- [x] Push model instead of fetch/suspend: the renderer pushes every minute and the Kindle stays awake on a charger
 
-## 3. Renderer
-- [ ] Pick a stack (Python + Pillow, or a headless browser screenshotting an HTML page)
-- [ ] Widgets: clock, weather (Open-Meteo needs no API key), timers, calendar
-- [ ] Serve on the LAN
+## 3. Renderer ⬅ current (see [docs/renderer.md](docs/renderer.md))
+- [x] Stack: Python + Pillow on the `kindle-renderer` LXC (RENDERER_IP), systemd timer every minute
+- [x] Widgets: clock, date, timers (`kdash timer add NAME 45m`)
+- [ ] Weather: set the location in config.toml
+- [ ] Tailscale on the renderer: installed, waiting for login
+- [ ] Calendar? Other widgets?
 
 ## 4. Polish
-- [ ] Battery vs. always plugged in
+- [ ] Always plugged in (decided); check that the battery holds at 100% on a charger
+- [ ] Reserve the Kindle's IP (`.235`) on the router
 - [ ] Mount or stand

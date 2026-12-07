@@ -1,0 +1,12 @@
+[Unit]
+Description=kindle-dash: render and push one frame to the Kindle
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=kdash
+Group=kdash
+Environment=KDASH_HOME=/opt/kindle-dash
+ExecStart=/usr/bin/python3 /opt/kindle-dash/kdash.py update
+TimeoutStartSec=50
