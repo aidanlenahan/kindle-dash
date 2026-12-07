@@ -15,6 +15,10 @@ temperature_unit = "fahrenheit"   # or "celsius" (also switchable on the Kindle)
 [display]
 clock_24h = false
 full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghosting; others are partial
+# Defaults; all changeable on the Kindle (Menu > Settings):
+# timer_presets = [5, 10, 15, 25, 45, 60]
+# sleep_on_battery_minutes = 10   # 0 = never
+# sleep_plugged_in_minutes = 0
 
 [ntfy]
 # Phone alerts when a timer finishes (Menu > Settings > Timer alerts). Turning alerts on there

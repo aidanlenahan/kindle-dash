@@ -29,7 +29,7 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
 ## Buttons
 | Button | Screens | Menu | ZIP editor |
 |---|---|---|---|
-| Page fwd / back (either side) | next / previous screen | – | – |
+| Page fwd / back (either side) | next / previous screen | next / previous menu page | – |
 | 5-way left / right | previous / next screen (moves the preset on Timers) | back / enter | move cursor |
 | 5-way up / down | (move the preset on Timers) | move selection | change digit |
 | 5-way press | (start the preset on Timers) | select | save, looks up the ZIP |
@@ -38,6 +38,8 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
 | Home | go to Home screen | close, go Home | – |
 | Keyboard | full refresh (clear ghosting) | – | – |
 
+On the sleep screen, any button only wakes the dashboard.
+
 Key codes (KOReader's K4 map): pgfwd 191/109, pgback 193/104, home 102, back 158, menu 139, kbd 29,
 up 103, down 108, left 105, right 106, press 194.
 
@@ -45,7 +47,7 @@ up 103, down 108, left 105, right 106, press 194.
 1. **Home**: date, big clock, current weather, 12 h strip, timers.
 2. **Big clock**: day, date, a time sized to fit, weather line, next timer.
 3. **Weather**: current conditions, humidity, wind, sunrise/sunset, a 24 h temperature line over rain-chance bars, 7-day list.
-4. **Timers**: running timers with progress bars, and a 5-way preset grid (5/10/15/25/45/60 min, Clear all).
+4. **Timers**: running timers with progress bars, and a 5-way grid of your presets (default 5/10/15/25/45/60 min; 4 columns past 8) plus Clear all.
 5. **Calendar**: month grid with today circled, day of year, ISO week, moon phase, sunrise/sunset.
 
 Dark mode inverts the finished frame (`ImageOps.invert`). Auto switches at today's sunset/sunrise
@@ -54,11 +56,24 @@ Dark mode inverts the finished frame (`ImageOps.invert`). Auto switches at today
 A full refresh happens on every screen change, when a timer finishes, and every N minutes (a setting).
 
 ## Menu
-Go to screen ▸ · Start a timer ▸ · Settings ▸ (ZIP code, units °F/°C, 12/24-hour clock, theme
-Light/Dark/Auto, full refresh interval, timer alerts via ntfy) · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
+Menus longer than 8 rows (or with set pages) show **◀ Page 2 of 4 ▶** and dots at the bottom of the
+panel; the page buttons flip pages and the 5-way also scrolls across them.
+
+Go to screen ▸ · Start a timer ▸ · Settings ▸ · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
 the dashboard back) · Restart Kindle ▸ (confirm) · Close menu.
 
-Settings also has **Timer alerts (ntfy)**: turning it on creates a random topic (`kdash-xxxxxxxxxx`, shown
+Settings pages:
+1. **Settings**: ZIP code, units °F/°C, 12/24-hour clock, timer alerts (ntfy), send a test alert.
+2. **Display**: theme Light/Dark/Auto, full refresh interval, **sleep on battery**, **sleep when plugged in**
+   (never / 1–60 min; defaults 10 min and never).
+3–4. **Timer presets**: tick which of 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 min appear.
+
+**Screen timeout:** after that long with no button press, the renderer draws a sleep screen and stops the
+minute updates (it still checks the button daemon and power every minute). Any button, or a timer
+finishing, wakes it. `show.sh` reports `kdash-power <battery> <plugged>`; plugged comes from the USB
+controller (`charger_state`, `chrgraw_voltage`). Plugging in when that timeout is "never" wakes it.
+
+**Timer alerts (ntfy)**: turning it on creates a random topic (`kdash-xxxxxxxxxx`, shown
 in the menu hint) to subscribe to in the ntfy app, and **Send a test alert**. A watcher checks timers every
 5 s; when one finishes it sends the alert and pushes a full frame at once. Server, a fixed topic, a token and
 priority can go in `[ntfy]` in config.toml.

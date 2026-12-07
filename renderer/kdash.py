@@ -59,7 +59,10 @@ WMO = {
 
 SCREENS = ["home", "clock", "weather", "timers", "calendar"]
 SCREEN_TITLES = {"home": "Home", "clock": "Big clock", "weather": "Weather", "timers": "Timers", "calendar": "Calendar"}
-PRESETS = [5, 10, 15, 25, 45, 60]  # minutes, shown as a 3x2 grid on the timers screen
+PRESETS = [5, 10, 15, 25, 45, 60]  # default timer presets (minutes); changeable in Settings
+PRESET_CHOICES = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120]
+SLEEP_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]   # screen timeout in minutes; 0 = never
+PAGE_ROWS = 8                       # menu rows per page; longer menus get pages (page buttons flip)
 
 
 # ======================================================================= config / state
@@ -100,7 +103,11 @@ def settings(cfg: dict) -> dict:
         "theme": d.get("theme", "light"),   # light | dark | auto (dark from sunset to sunrise)
         "ntfy": bool(n.get("enabled", bool(n.get("topic")))),   # timer-done alerts
         "ntfy_topic": n.get("topic", ""),
+        "presets": list(d.get("timer_presets", PRESETS)),
+        "sleep_battery": int(d.get("sleep_on_battery_minutes", 10)),   # 0 = never
+        "sleep_plugged": int(d.get("sleep_plugged_in_minutes", 0)),
     }
+    s["presets"] = sorted({int(m) for m in s["presets"]}) or list(PRESETS)
     s["ntfy_server"] = n.get("server", "https://ntfy.sh").rstrip("/")   # config.toml only
     s.update(read_json("settings.json", {}))
     return s
@@ -119,6 +126,8 @@ def ui_state() -> dict:
     ui.setdefault("menu", None)        # {"path": [...], "sel": int} or None
     ui.setdefault("edit", None)        # {"digits": "12345", "pos": 0} while editing the ZIP
     ui.setdefault("tsel", 0)           # selected preset on the timers screen
+    ui.setdefault("asleep", False)     # screen timeout reached: sleep screen, no minute updates
+    ui.setdefault("last_key", datetime.now().isoformat(timespec="seconds"))
     return ui
 
 
@@ -246,6 +255,9 @@ def timer_watch(cfg: dict) -> None:
                             fired.append(t)
                 if fired:
                     write_json("timers.json", timers)
+                    ui = ui_state()
+                    ui.update(asleep=False, last_key=now.isoformat(timespec="seconds"))
+                    write_json("ui.json", ui)
             if not fired:
                 continue
             cfg = load_config()
@@ -528,15 +540,39 @@ def screen_timers(d, now, s, wx, err, ui):
     # preset grid, navigated with the 5-way
     top = 470
     d.text((M, top - 20), "Start a timer  ·  5-way to pick, press to start", font=font("regular", 18), fill=80, anchor="ls")
-    items = [f"{m} min" for m in PRESETS] + ["Clear all"]
-    cols, bw, bh = 3, (W - 2 * M - 20) // 3, 78
+    presets = s["presets"]
+    items = [f"{m} min" for m in presets] + ["Clear all"]
+    cols = grid_cols(len(presets))
+    rows = -(-len(items) // cols)
+    bw = (W - 2 * M - 10 * (cols - 1)) // cols
+    bh = min(78, (H - 40 - top) // rows - 12)      # shrink the buttons when there are many presets
     for i, label in enumerate(items):
         r, c = divmod(i, cols)
         x0, y0 = M + c * (bw + 10), top + r * (bh + 12)
-        x1 = x0 + bw if i < len(PRESETS) else W - M
+        x1 = x0 + bw if i < len(presets) else W - M
         sel = i == ui.get("tsel", 0)
         d.rounded_rectangle([x0, y0, x1, y0 + bh], radius=10, fill=0 if sel else 255, outline=0, width=3)
-        d.text(((x0 + x1) / 2, y0 + bh / 2), label, font=font("bold", 26), fill=255 if sel else 0, anchor="mm")
+        d.text(((x0 + x1) / 2, y0 + bh / 2), label, font=fit(d, label, "bold", x1 - x0 - 12, 26 if cols == 3 else 22),
+               fill=255 if sel else 0, anchor="mm")
+
+
+def grid_cols(n_presets: int) -> int:
+    return 3 if n_presets + 1 <= 9 else 4
+
+
+def screen_sleep(d, now, s, ui, battery):
+    """Shown after the screen timeout. Static: it isn't updated until a button press (or a timer) wakes it."""
+    cx = W // 2
+    d.ellipse([cx - 60, 230, cx + 60, 350], fill=0)                 # crescent moon
+    d.ellipse([cx - 25, 210, cx + 85, 320], fill=255)
+    d.text((cx, 430), "Sleeping", font=font("bold", 52), fill=0, anchor="ms")
+    d.text((cx, 475), f"since {short_time(now, s['clock24'])}, {now:%a %b} {now.day}",
+           font=font("regular", 24), fill=90, anchor="ms")
+    d.text((cx, 560), "Press any button to wake", font=font("regular", 26), fill=0, anchor="ms")
+    power = read_json("kindle.json", {})
+    if battery:
+        d.text((cx, H - 40), f"Battery {battery}%" + ("  ·  plugged in" if power.get("plugged") else ""),
+               font=font("regular", 18), fill=110, anchor="ms")
 
 
 def screen_calendar(d, now, s, wx, err):
@@ -570,6 +606,10 @@ def screen_calendar(d, now, s, wx, err):
 
 # ======================================================================= menu
 
+def sleep_label(minutes: int) -> str:
+    return f"after {minutes} min" if minutes else "never"
+
+
 def menu_tree(s: dict) -> dict:
     zip_label = f"ZIP code: {s['zip'] or 'not set'}" + (f" ({s['place']})" if s.get("place") else "")
     return {
@@ -578,21 +618,29 @@ def menu_tree(s: dict) -> dict:
             {"label": "Go to screen", "sub": {"title": "Screens", "items": [
                 {"label": SCREEN_TITLES[n], "act": ("goto", i)} for i, n in enumerate(SCREENS)]}},
             {"label": "Start a timer", "sub": {"title": "Start a timer", "items": [
-                {"label": f"{m} minutes", "act": ("timer", m)} for m in PRESETS] + [
+                {"label": f"{m} minute{'s' if m != 1 else ''}", "act": ("timer", m)} for m in s["presets"]] + [
                 {"label": "Clear all timers", "act": ("cleartimers", None)}]}},
-            {"label": "Settings", "sub": {"title": "Settings", "items": [
+            {"label": "Settings", "sub": {"title": "Settings", "pages": [{"title": "Settings", "items": [
                 {"label": zip_label, "act": ("editzip", None)},
                 {"label": f"Units: °{s['units']}", "act": ("units", None)},
                 {"label": f"Clock: {'24-hour' if s['clock24'] else '12-hour'}", "act": ("clock", None)},
-                {"label": f"Theme: {THEME_LABELS.get(s['theme'], s['theme'])}", "act": ("theme", None)},
-                {"label": f"Full refresh: every {s['full_refresh']} min" if s["full_refresh"] else "Full refresh: off",
-                 "act": ("fullrefresh", None)},
                 {"label": f"Timer alerts (ntfy): {'on' if s['ntfy'] else 'off'}", "act": ("ntfy", None),
                  "hint": f"Phone: subscribe to \"{s['ntfy_topic']}\" in the ntfy app" if s["ntfy_topic"]
                  else "Turning this on creates a topic to subscribe to"},
                 {"label": "Send a test alert", "act": ("ntfytest", None),
                  "hint": f"{s['ntfy_server']}/{s['ntfy_topic']}" if s["ntfy_topic"] else "Turn timer alerts on first"},
-            ]}},
+            ]}, {"title": "Display", "items": [
+                {"label": f"Theme: {THEME_LABELS.get(s['theme'], s['theme'])}", "act": ("theme", None)},
+                {"label": f"Full refresh: every {s['full_refresh']} min" if s["full_refresh"] else "Full refresh: off",
+                 "act": ("fullrefresh", None)},
+                {"label": f"Sleep on battery: {sleep_label(s['sleep_battery'])}", "act": ("sleep", "sleep_battery"),
+                 "hint": "Idle time before the sleep screen · any button wakes"},
+                {"label": f"Sleep when plugged in: {sleep_label(s['sleep_plugged'])}", "act": ("sleep", "sleep_plugged"),
+                 "hint": "Idle time before the sleep screen · any button wakes"},
+            ]}] + [{"title": "Timer presets", "items": [
+                {"label": f"{'☑' if m in s['presets'] else '☐'}  {m} minute{'s' if m != 1 else ''}", "act": ("preset", m),
+                 "hint": "Press to show or hide it on the Timers screen"}
+                for m in PRESET_CHOICES[i:i + 7]]} for i in range(0, len(PRESET_CHOICES), 7)]}},
             {"label": "Refresh screen", "act": ("refresh", None)},
             {"label": "Use as a Kindle", "act": ("kindle", None),
              "hint": "Double-press Home to come back"},
@@ -604,10 +652,33 @@ def menu_tree(s: dict) -> dict:
     }
 
 
+def menu_pages(node: dict) -> list[dict]:
+    """A menu node's pages: explicit ("pages") or its "items" cut into PAGE_ROWS chunks."""
+    if "pages" in node:
+        return node["pages"]
+    items = node["items"]
+    return [{"title": node["title"], "items": items[i:i + PAGE_ROWS]} for i in range(0, max(1, len(items)), PAGE_ROWS)]
+
+
+def menu_items(node: dict) -> list[dict]:
+    """All items of a node across its pages; the selection index counts through these."""
+    return [it for pg in menu_pages(node) for it in pg["items"]]
+
+
+def menu_page_of(node: dict, sel: int) -> tuple[int, int]:
+    """(page index, index of that page's first item) for a selection."""
+    first = 0
+    for pi, pg in enumerate(menu_pages(node)):
+        if sel < first + len(pg["items"]):
+            return pi, first
+        first += len(pg["items"])
+    return 0, 0
+
+
 def current_menu(ui: dict, s: dict) -> dict:
     node = menu_tree(s)
     for i in ui["menu"]["path"]:
-        node = node["items"][i]["sub"]
+        node = menu_items(node)[i]["sub"]
     return node
 
 
@@ -619,21 +690,34 @@ def draw_panel(d, title: str, top: int, bottom: int) -> None:
 
 def draw_menu(d, ui: dict, s: dict) -> None:
     node = current_menu(ui, s)
-    items, sel = node["items"], ui["menu"]["sel"]
+    pages, sel = menu_pages(node), ui["menu"]["sel"]
+    pi, first = menu_page_of(node, sel)
+    items = pages[pi]["items"]
+    paged = len(pages) > 1
     row = 58
     top = 110
-    bottom = top + 60 + 16 + row * len(items) + 70
-    draw_panel(d, node["title"], top, bottom)
+    rows = max(len(pg["items"]) for pg in pages)    # same panel size on every page
+    bottom = top + 60 + 16 + row * rows + 70 + (30 if paged else 0)
+    draw_panel(d, pages[pi]["title"], top, bottom)
     y = top + 76
-    for i, it in enumerate(items):
+    for i, it in enumerate(items, start=first):
         label = it["label"] + ("  ›" if "sub" in it else "")
         if i == sel:
             d.rectangle([30, y, W - 30, y + row - 6], fill=0)
         d.text((48, y + (row - 6) / 2), label, font=fit(d, label, "regular", W - 110, 28),
                fill=255 if i == sel else 0, anchor="lm")
         y += row
-    hint = items[sel].get("hint") or "5-way: move · press: select · Back: up a level"
-    d.text((W // 2, bottom - 26), hint, font=fit(d, hint, "regular", W - 80, 18), fill=80, anchor="ms")
+    hint = items[sel - first].get("hint") or "5-way: move · press: select · Back: up a level"
+    d.text((W // 2, bottom - (56 if paged else 26)), hint, font=fit(d, hint, "regular", W - 80, 18), fill=80, anchor="ms")
+    if paged:
+        # page indicator: ◀ Page 2 of 3 ▶ with dots, flipped with the page buttons
+        label = f"◀  Page {pi + 1} of {len(pages)}  ▶"
+        d.line([30, bottom - 44, W - 30, bottom - 44], fill=180, width=1)
+        d.text((W // 2 - 10 * len(pages), bottom - 14), label, font=font("bold", 20), fill=0, anchor="rs")
+        for k in range(len(pages)):
+            cx, cy = W // 2 + 10 + k * 20, bottom - 21
+            d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=0 if k == pi else 255, outline=0, width=2)
+        d.text((W - 36, bottom - 14), "page keys", font=font("regular", 15), fill=110, anchor="rs")
 
 
 def draw_zip_editor(d, ui: dict) -> None:
@@ -662,6 +746,9 @@ def render(cfg: dict, ui: dict | None = None, battery: str | None = None) -> Ima
     img = Image.new("L", (W, H), 255)
     d = ImageDraw.Draw(img)
     wx, err = safe_weather(s)
+    if ui.get("asleep"):
+        screen_sleep(d, now, s, ui, battery)
+        return ImageOps.invert(img) if is_dark(s, wx, now) else img
     name = SCREENS[ui["screen"] % len(SCREENS)]
     if name == "timers":
         screen_timers(d, now, s, wx, err, ui)
@@ -694,12 +781,18 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
     action, refresh = None, "partial"
     n = len(SCREENS)
 
+    ui["last_key"] = datetime.now().isoformat(timespec="seconds")
     if ui["mode"] == "kindle":
         if key == "resume":
-            ui.update(mode="dash", menu=None, edit=None)
+            ui.update(mode="dash", menu=None, edit=None, asleep=False)
             action, refresh = "takeover", "full"
         write_json("ui.json", ui)
         return ui, action, refresh
+
+    if ui["asleep"]:                         # ---- sleep screen: the press only wakes it
+        ui["asleep"] = False
+        write_json("ui.json", ui)
+        return ui, None, "full"
 
     if ui.get("edit"):                       # ---- ZIP editor
         ed = ui["edit"]
@@ -726,8 +819,14 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
     elif ui.get("menu"):                     # ---- menu
         m = ui["menu"]
         node = current_menu(ui, s)
-        items = node["items"]
-        if key == "up":
+        items = menu_items(node)
+        m["sel"] = min(m["sel"], len(items) - 1)
+        if key in ("pgfwd", "pgback"):           # flip pages; lands on the page's first row
+            pages = menu_pages(node)
+            pi, _ = menu_page_of(node, m["sel"])
+            pi = (pi + (1 if key == "pgfwd" else -1)) % len(pages)
+            m["sel"] = sum(len(pg["items"]) for pg in pages[:pi])
+        elif key == "up":
             m["sel"] = (m["sel"] - 1) % len(items)
         elif key == "down":
             m["sel"] = (m["sel"] + 1) % len(items)
@@ -772,6 +871,18 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
                     opts = [15, 30, 60, 0]
                     save_setting(full_refresh=opts[(opts.index(s["full_refresh"]) + 1) % len(opts)]
                                  if s["full_refresh"] in opts else 30)
+                    close = False
+                elif kind == "sleep":
+                    cur = s[arg] if s[arg] in SLEEP_CHOICES else 0
+                    save_setting(**{arg: SLEEP_CHOICES[(SLEEP_CHOICES.index(cur) + 1) % len(SLEEP_CHOICES)]})
+                    close = False
+                elif kind == "preset":
+                    cur = set(s["presets"])
+                    if arg in cur and len(cur) == 1:
+                        ui["toast"] = "Keep at least one preset"
+                    else:
+                        cur ^= {arg}
+                        save_setting(presets=sorted(cur))
                     close = False
                 elif kind == "ntfy":
                     if s["ntfy"]:
@@ -820,20 +931,21 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
         elif key == "kbd":
             refresh = "full"
         elif name == "timers" and key in ("up", "down", "left", "right", "select"):
-            total = len(PRESETS) + 1
-            t = ui.get("tsel", 0)
+            presets, cols = s["presets"], grid_cols(len(s["presets"]))
+            total = len(presets) + 1
+            t = min(ui.get("tsel", 0), total - 1)
             if key == "left":
                 t = (t - 1) % total
             elif key == "right":
                 t = (t + 1) % total
             elif key == "up":
-                t = t - 3 if t >= 3 else t
+                t = t - cols if t >= cols else t
             elif key == "down":
-                t = min(total - 1, t + 3)
+                t = min(total - 1, t + cols)
             elif key == "select":
-                if t < len(PRESETS):
-                    add_timer(f"{PRESETS[t]} min", timedelta(minutes=PRESETS[t]))
-                    ui["toast"] = f"Timer started: {PRESETS[t]} min"
+                if t < len(presets):
+                    add_timer(f"{presets[t]} min", timedelta(minutes=presets[t]))
+                    ui["toast"] = f"Timer started: {presets[t]} min"
                 else:
                     clear_timers()
                     ui["toast"] = "Timers cleared"
@@ -861,8 +973,9 @@ def push(cfg: dict, refresh: str = "partial") -> None:
 def _push(cfg: dict, refresh: str) -> None:
     with LOCK:
         ui = ui_state()
-        if ui["mode"] == "kindle":
-            subprocess.run(ssh_cmd(cfg, "sh /mnt/us/kdash/show.sh ensure"), capture_output=True, timeout=30)
+        if refresh == "ensure" or ui["mode"] == "kindle":
+            res = subprocess.run(ssh_cmd(cfg, "sh /mnt/us/kdash/show.sh ensure"), capture_output=True, timeout=30)
+            save_power(res.stdout)
             return
         battery = read_json("kindle.json", {}).get("battery")
         data = png_bytes(render(cfg, ui, battery))
@@ -871,9 +984,16 @@ def _push(cfg: dict, refresh: str) -> None:
                          input=data, capture_output=True, timeout=40)
     if res.returncode != 0:
         raise RuntimeError(f"push failed ({res.returncode}): {res.stderr.decode(errors='replace').strip()[-200:]}")
-    lines = [l for l in res.stdout.decode(errors="replace").splitlines() if l.strip().isdigit()]
-    if lines:
-        write_json("kindle.json", {"battery": lines[-1], "seen": datetime.now().isoformat(timespec="seconds")})
+    save_power(res.stdout)
+
+
+def save_power(out: bytes) -> None:
+    """show.sh prints `kdash-power CAPACITY PLUGGED`; keep it for the footer and the screen timeout."""
+    for line in out.decode(errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "kdash-power" and parts[1].isdigit():
+            write_json("kindle.json", {"battery": parts[1], "plugged": parts[2] == "1",
+                                       "seen": datetime.now().isoformat(timespec="seconds")})
 
 
 def minute_loop(cfg: dict) -> None:
@@ -887,8 +1007,23 @@ def minute_loop(cfg: dict) -> None:
         full = (dark_now != dark_before
                 or (s["full_refresh"] and (now.hour * 60 + now.minute) % s["full_refresh"] == 0))
         dark_before = dark_now
+        with LOCK:
+            ui = ui_state()
+            plugged = read_json("kindle.json", {}).get("plugged", False)
+            timeout = s["sleep_plugged"] if plugged else s["sleep_battery"]
+            idle = (now - datetime.fromisoformat(ui["last_key"])).total_seconds()
+            mode = "full" if full else "partial"
+            if ui["mode"] == "dash" and ui["asleep"]:
+                if timeout:
+                    mode = "ensure"            # stay asleep: only keep the button daemon alive, read power
+                else:
+                    ui["asleep"], mode = False, "full"   # e.g. plugged in with "never": wake up
+            elif ui["mode"] == "dash" and timeout and idle >= timeout * 60:
+                ui.update(asleep=True, menu=None, edit=None)
+                mode = "full"
+            write_json("ui.json", ui)
         try:
-            push(cfg, "full" if full else "partial")
+            push(cfg, mode)
         except Exception as e:
             print(f"{now:%H:%M:%S} {e}", file=sys.stderr, flush=True)
 
