@@ -12,6 +12,17 @@ be a Paperwhite.
 | Firmware | **4.1.3 (2692310002)** |
 | Resolution | 600×800, 16 grays |
 | Jailbroken | **yes**: K4 jailbreak 1.8.N, 2026-12-07 |
+| SSH | `ssh root@KINDLE_IP` (Wi-Fi, ed25519 key, dropbear 2020.81) |
+| Build | `002-H302_yoshi-269231`, kernel `2.6.31-rt11-lab126`, armv7l |
+| Framebuffer | 600×800, 8 bpp. `/usr/sbin/eips`, plus `fbink`, `curl`, `jq`, `rsync` in `/mnt/us/usbnet/bin` |
+
+## Shell access
+- Start sshd after each reboot: home search → `;debugOn` ↵ → `~usbNetwork` ↵ (**once**, it toggles)
+  → `;debugOff` ↵. Use the **Enter** key (↵, reached with down then left on the keyboard), not "Done".
+- An ssh session's PATH is only `/usr/bin:/bin`, so call `/usr/sbin/eips` and `/mnt/us/usbnet/bin/*`
+  with full paths.
+- The IP comes from DHCP (`KINDLE_IP` on 2026-12-07). Reserve it on the router.
+- Wi-Fi turns off when the Kindle sleeps, so SSH only works while it's awake.
 
 The K4 jailbreak doesn't depend on the firmware version, so the original research notes apply.
 

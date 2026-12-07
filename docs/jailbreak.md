@@ -112,6 +112,18 @@ Done!
 Config: `HOST_IP=192.168.15.201`, `KINDLE_IP=192.168.15.244`, `USE_VOLUMD="true"`, `K3_WIFI="false"`,
 `USE_OPENSSH="false"` (dropbear). A `usbnet` KUAL extension was also dropped into `extensions/`.
 
+### SSH over Wi-Fi setup (2026-12-07)
+- `usbnet/etc/authorized_keys` ← the PC's `~/.ssh/id_ed25519.pub` (LF endings). dropbear on the device
+  is `2020.81`, which supports ed25519.
+- `usbnet/etc/config`: `K3_WIFI="true"`. That's the only difference from `config.default`, and the file
+  still has LF endings.
+- To enable it on the device: home search bar → `;debugOn` → `~usbNetwork` (it toggles), then `;debugOff`.
+- The first try said it "failed to start usb". That's the K4's g_ether gadget failing to load (a known
+  K4 issue, worse when it's plugged into a PC). Fix: `K3_WIFI_SSHD_ONLY="true"`, which starts only sshd
+  on Wi-Fi and leaves USB in mass-storage mode.
+- The PC's LAN is `192.168.1.0/24` (Ethernet; the router is `.1`). Scanning port 22 found no
+  `dropbear_2020.81` host yet; the Kindle wasn't on this subnet or sshd wasn't running.
+
 ## After the jailbreak
 - Install USBNetwork: copy the K4 `Update_*_install.bin` to the root, then
   **Menu → Settings → Menu → Update Your Kindle**. Then follow its `README_FIRST.txt`.
