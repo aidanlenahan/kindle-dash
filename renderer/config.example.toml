@@ -16,6 +16,14 @@ temperature_unit = "fahrenheit"   # or "celsius" (also switchable on the Kindle)
 clock_24h = false
 full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghosting; others are partial
 
+[ntfy]
+# Phone alerts when a timer finishes (Menu > Settings > Timer alerts). Turning alerts on there
+# creates a random topic if none is set here; subscribe to it in the ntfy app.
+# server = "https://ntfy.sh"      # or your own ntfy server
+# topic = "kdash-yourtopic"
+# token = "tk_..."                # for a protected topic on your own server
+# priority = 4                    # 1-5 (4 = high: sound + pop-up)
+
 [server]
 bind = "0.0.0.0"
 port = 8080

@@ -31,6 +31,7 @@
 - [x] Screens: home, big clock, weather detail, timers (preset grid), calendar
 - [x] Menu: go to screen, start timer, settings (ZIP, units, 12/24 h, full refresh), use as a Kindle, restart
 - [x] Dark mode: Settings → Theme (Light / Dark / Auto = dark from sunset to sunrise)
+- [x] Timer alerts on the phone via ntfy (Settings → Timer alerts)
 - [ ] Eventually: show calendar events (an agenda, plus events on the calendar screen)
 - [ ] Eventually: show tasks from my own open-source Todoist remake (probably `../todontist`), next to the events
 - [ ] Other widgets?

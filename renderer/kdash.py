@@ -21,6 +21,7 @@ import json
 import math
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -41,6 +42,7 @@ HOME = Path(os.environ.get("KDASH_HOME", Path(__file__).resolve().parent))
 STATE = HOME / "state"
 UA = {"User-Agent": "kindle-dash/0.2"}
 LOCK = threading.RLock()
+PUSH_LOCK = threading.Lock()   # one SSH push at a time (minute tick vs. timer alerts)
 
 FONT_DIRS = [Path("/usr/share/fonts/truetype/dejavu"), HOME / "fonts", Path(__file__).resolve().parent / "fonts"]
 FONTS = {"regular": "DejaVuSans.ttf", "bold": "DejaVuSans-Bold.ttf", "mono": "DejaVuSansMono.ttf"}
@@ -65,7 +67,7 @@ PRESETS = [5, 10, 15, 25, 45, 60]  # minutes, shown as a 3x2 grid on the timers 
 def load_config() -> dict:
     path = HOME / "config.toml"
     cfg = tomllib.loads(path.read_text()) if path.exists() else {}
-    for k in ("kindle", "weather", "display", "server"):
+    for k in ("kindle", "weather", "display", "server", "ntfy"):
         cfg.setdefault(k, {})
     return cfg
 
@@ -86,7 +88,7 @@ def write_json(name: str, data) -> None:
 
 def settings(cfg: dict) -> dict:
     """Effective settings: config.toml defaults overridden by on-device changes."""
-    w, d = cfg["weather"], cfg["display"]
+    w, d, n = cfg["weather"], cfg["display"], cfg["ntfy"]
     s = {
         "zip": w.get("zip", ""),
         "place": w.get("place", ""),
@@ -96,7 +98,10 @@ def settings(cfg: dict) -> dict:
         "clock24": bool(d.get("clock_24h", False)),
         "full_refresh": int(d.get("full_refresh_minutes", 30)),
         "theme": d.get("theme", "light"),   # light | dark | auto (dark from sunset to sunrise)
+        "ntfy": bool(n.get("enabled", bool(n.get("topic")))),   # timer-done alerts
+        "ntfy_topic": n.get("topic", ""),
     }
+    s["ntfy_server"] = n.get("server", "https://ntfy.sh").rstrip("/")   # config.toml only
     s.update(read_json("settings.json", {}))
     return s
 
@@ -208,6 +213,54 @@ def add_timer(name: str, dur: timedelta) -> None:
 
 def clear_timers(name: str = "") -> None:
     write_json("timers.json", [t for t in read_json("timers.json", []) if name and t["name"] != name])
+
+
+# ---- ntfy (phone notifications when a timer finishes)
+
+TOPIC_CHARS = "abcdefghijkmnpqrstuvwxyz23456789"   # no 0/o/1/l: easy to type into the ntfy app
+
+
+def ntfy_send(cfg: dict, s: dict, title: str, message: str, tags: str = "alarm_clock") -> None:
+    if not s.get("ntfy_topic"):
+        raise RuntimeError("no ntfy topic set")
+    headers = {**UA, "Title": title, "Tags": tags, "Priority": str(cfg["ntfy"].get("priority", 4))}
+    if cfg["ntfy"].get("token"):
+        headers["Authorization"] = f"Bearer {cfg['ntfy']['token']}"
+    r = requests.post(f"{s['ntfy_server']}/{s['ntfy_topic']}", data=message.encode(), headers=headers, timeout=8)
+    r.raise_for_status()
+
+
+def timer_watch(cfg: dict) -> None:
+    """Every few seconds: when a timer finishes, send the ntfy alert and push a full frame right away."""
+    while True:
+        time.sleep(5)
+        try:
+            now = datetime.now()
+            with LOCK:
+                timers, fired = read_json("timers.json", []), []
+                for t in timers:
+                    end = datetime.fromisoformat(t["end"])
+                    if end <= now and not t.get("notified"):
+                        t["notified"] = True
+                        if (now - end).total_seconds() < 600:   # skip alerts missed long ago (e.g. renderer was down)
+                            fired.append(t)
+                if fired:
+                    write_json("timers.json", timers)
+            if not fired:
+                continue
+            cfg = load_config()
+            s = settings(cfg)
+            for t in fired:
+                print(f"{now:%H:%M:%S} timer done: {t['name']}", flush=True)
+                if s["ntfy"] and s["ntfy_topic"]:
+                    try:
+                        start = datetime.fromisoformat(t.get("start", t["end"]))
+                        ntfy_send(cfg, s, "Timer finished", f"{t['name']} timer is done (started {short_time(start, s['clock24'])})")
+                    except Exception as e:
+                        print(f"{now:%H:%M:%S} ntfy: {e}", file=sys.stderr, flush=True)
+            push(cfg, "full")
+        except Exception as e:
+            print(f"{datetime.now():%H:%M:%S} timer watch: {e}", file=sys.stderr, flush=True)
 
 
 def fmt_left(left: timedelta) -> str:
@@ -534,6 +587,11 @@ def menu_tree(s: dict) -> dict:
                 {"label": f"Theme: {THEME_LABELS.get(s['theme'], s['theme'])}", "act": ("theme", None)},
                 {"label": f"Full refresh: every {s['full_refresh']} min" if s["full_refresh"] else "Full refresh: off",
                  "act": ("fullrefresh", None)},
+                {"label": f"Timer alerts (ntfy): {'on' if s['ntfy'] else 'off'}", "act": ("ntfy", None),
+                 "hint": f"Phone: subscribe to \"{s['ntfy_topic']}\" in the ntfy app" if s["ntfy_topic"]
+                 else "Turning this on creates a topic to subscribe to"},
+                {"label": "Send a test alert", "act": ("ntfytest", None),
+                 "hint": f"{s['ntfy_server']}/{s['ntfy_topic']}" if s["ntfy_topic"] else "Turn timer alerts on first"},
             ]}},
             {"label": "Refresh screen", "act": ("refresh", None)},
             {"label": "Use as a Kindle", "act": ("kindle", None),
@@ -715,6 +773,22 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
                     save_setting(full_refresh=opts[(opts.index(s["full_refresh"]) + 1) % len(opts)]
                                  if s["full_refresh"] in opts else 30)
                     close = False
+                elif kind == "ntfy":
+                    if s["ntfy"]:
+                        save_setting(ntfy=False)
+                        ui["toast"] = "Timer alerts off"
+                    else:
+                        topic = s["ntfy_topic"] or "kdash-" + "".join(secrets.choice(TOPIC_CHARS) for _ in range(10))
+                        save_setting(ntfy=True, ntfy_topic=topic)
+                        ui["toast"] = f"Alerts on: subscribe to {topic}"
+                    close = False
+                elif kind == "ntfytest":
+                    close = False
+                    try:
+                        ntfy_send(cfg, s, "kindle-dash test", "Timer alerts from your Kindle dashboard work.", "white_check_mark")
+                        ui["toast"] = "Test alert sent"
+                    except Exception as e:
+                        ui["toast"] = f"ntfy failed: {str(e)[:40]}"
                 elif kind == "refresh":
                     pass
                 elif kind == "back":
@@ -780,6 +854,11 @@ def ssh_cmd(cfg: dict, remote: str) -> list[str]:
 
 def push(cfg: dict, refresh: str = "partial") -> None:
     """Minute tick: push the current frame (dash mode), or just make sure the key daemon runs (kindle mode)."""
+    with PUSH_LOCK:
+        _push(cfg, refresh)
+
+
+def _push(cfg: dict, refresh: str) -> None:
     with LOCK:
         ui = ui_state()
         if ui["mode"] == "kindle":
@@ -798,18 +877,16 @@ def push(cfg: dict, refresh: str = "partial") -> None:
 
 
 def minute_loop(cfg: dict) -> None:
-    done_before: set[str] = set()
     dark_before: bool | None = None
     while True:
         time.sleep(60 - (time.time() % 60) + 0.2)
         cfg = load_config()
         s = settings(cfg)
         now = datetime.now()
-        done_now = {t["name"] for t in active_timers() if t["done"]}
         dark_now = is_dark(s, safe_weather(s)[0], now)
-        full = (bool(done_now - done_before) or dark_now != dark_before
+        full = (dark_now != dark_before
                 or (s["full_refresh"] and (now.hour * 60 + now.minute) % s["full_refresh"] == 0))
-        done_before, dark_before = done_now, dark_now
+        dark_before = dark_now
         try:
             push(cfg, "full" if full else "partial")
         except Exception as e:
@@ -864,6 +941,7 @@ def serve(cfg: dict) -> None:
     kindle_ip = cfg["kindle"].get("host", "root@KINDLE_IP").split("@")[-1]
     srv.allowed = set(srv_cfg.get("allow", [kindle_ip, "127.0.0.1"]))  # type: ignore[attr-defined]
     threading.Thread(target=minute_loop, args=(cfg,), daemon=True).start()
+    threading.Thread(target=timer_watch, args=(cfg,), daemon=True).start()
     try:
         push(cfg, "full")
     except Exception as e:

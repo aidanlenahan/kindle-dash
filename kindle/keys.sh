@@ -86,9 +86,13 @@ handle() {
 
 watch() {
     dev=$1
+    # Keep the device open on fd 3 for the whole loop. The keypad sends a scan event (EV_MSC)
+    # just before each key event; opening the device per read (dd if=...) dropped the key
+    # event that was still queued when dd closed it, so page and Menu never arrived.
+    exec 3<"$dev"
     while :; do
         # struct input_event on 32-bit ARM: 8 bytes time, u16 type, u16 code, s32 value
-        set -- $(dd if="$dev" bs=16 count=1 2>/dev/null | hexdump -v -e '8/2 "%u " "\n"')
+        set -- $(dd bs=16 count=1 <&3 2>/dev/null | hexdump -v -e '8/2 "%u " "\n"')
         [ "$5" = "1" ] && [ "$7" = "1" ] && handle "$6"   # EV_KEY, pressed (ignore release/repeat)
         [ -z "$5" ] && sleep 1                            # device gone? don't spin
     done

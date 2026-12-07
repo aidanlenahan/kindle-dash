@@ -18,8 +18,11 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
   `state/timers.json`). The Kindle only forwards key presses and draws PNGs.
 - Response headers: `X-Kdash-Refresh: partial|full`, `X-Kdash-Action: draw|kindle|reboot|takeover`.
 - Only the Kindle's IP and localhost may call `/key` (`[server] allow` in config.toml).
-- On takeover, `show.sh` also stops `webreaderd` and `browserd`: they survive a framework stop and keep
-  the keypad (`event0`) open, which swallowed the page and Menu buttons. "Use as a Kindle" starts them again.
+- `keys.sh` keeps each input device open for the whole loop (`exec 3<dev`, then `dd bs=16 count=1 <&3`).
+  The keypad sends a scan event (EV_MSC) right before every key event; opening the device per read
+  dropped the queued key event, so page and Menu presses never arrived (the 5-way sends no scan events).
+- On takeover, `show.sh` also stops `webreaderd` and `browserd` (they survive a framework stop and
+  aren't needed). "Use as a Kindle" starts them again.
 - On each push, `show.sh` restarts `keys.sh` (via `start-stop-daemon -b`) if it isn't running, so after a
   Kindle reboot, buttons work again within a minute, with no changes to the Kindle's root filesystem.
 
@@ -52,8 +55,13 @@ A full refresh happens on every screen change, when a timer finishes, and every 
 
 ## Menu
 Go to screen ▸ · Start a timer ▸ · Settings ▸ (ZIP code, units °F/°C, 12/24-hour clock, theme
-Light/Dark/Auto, full refresh interval) · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
+Light/Dark/Auto, full refresh interval, timer alerts via ntfy) · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
 the dashboard back) · Restart Kindle ▸ (confirm) · Close menu.
+
+Settings also has **Timer alerts (ntfy)**: turning it on creates a random topic (`kdash-xxxxxxxxxx`, shown
+in the menu hint) to subscribe to in the ntfy app, and **Send a test alert**. A watcher checks timers every
+5 s; when one finishes it sends the alert and pushes a full frame at once. Server, a fixed topic, a token and
+priority can go in `[ntfy]` in config.toml.
 
 ZIP codes are looked up with zippopotam.us (no key), then weather comes from Open-Meteo for those coordinates.
 
