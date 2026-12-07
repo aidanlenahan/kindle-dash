@@ -1,0 +1,3 @@
+# kindle-dash settings for the Kindle. Copy to kindle/kdash.conf (git-ignored);
+# deploy.sh puts it at /mnt/us/kdash/kdash.conf.
+RENDERER=http://RENDERER_IP:8080

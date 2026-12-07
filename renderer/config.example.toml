@@ -1,7 +1,7 @@
 # kindle-dash config. Copy to $KDASH_HOME/config.toml (default /opt/kindle-dash/config.toml).
 
 [kindle]
-host = "root@KINDLE_IP"
+host = "root@KINDLE_IP"           # required: the Kindle's address (reserve it on the router)
 key = "/opt/kindle-dash/.ssh/kindle"
 
 [weather]
@@ -39,7 +39,7 @@ full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghost
 # days = 14
 
 [homelab]
-# TCP check every minute (no root needed). Default: router :80, Kindle :22, renderer :8080.
+# TCP check every minute (no root needed). Default: the Kindle :22 and this renderer.
 # hosts = [
 #   { name = "Proxmox", host = "192.168.1.10", port = 8006 },
 #   { name = "NAS", host = "192.168.1.20", port = 445 },

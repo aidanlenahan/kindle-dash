@@ -632,7 +632,7 @@ def ssh_cmd(cfg: dict, remote: str) -> list[str]:
     k = cfg["kindle"]
     return ["ssh", "-i", k.get("key", str(HOME / ".ssh" / "kindle")), "-o", "BatchMode=yes",
             "-o", "ConnectTimeout=6", "-o", "LogLevel=ERROR", "-o", "ServerAliveInterval=5",
-            k.get("host", "root@KINDLE_IP"), remote]
+            k["host"], remote]
 
 
 def push(cfg: dict, refresh: str = "partial") -> None:
@@ -851,7 +851,7 @@ def serve(cfg: dict) -> None:
     srv_cfg = cfg["server"]
     host, port = srv_cfg.get("bind", "0.0.0.0"), int(srv_cfg.get("port", 8080))
     srv = ThreadingHTTPServer((host, port), KeyHandler)
-    kindle_ip = cfg["kindle"].get("host", "root@KINDLE_IP").split("@")[-1]
+    kindle_ip = cfg["kindle"]["host"].split("@")[-1]
     srv.allowed = set(srv_cfg.get("allow", [kindle_ip, "127.0.0.1"]))  # type: ignore[attr-defined]
     with LOCK:                                   # migrate an old numeric screen index
         ui = ui_state()

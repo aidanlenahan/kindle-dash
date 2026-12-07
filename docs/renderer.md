@@ -1,11 +1,11 @@
 # Renderer
 
 The renderer runs on **kindle-renderer**: a Proxmox LXC (unprivileged, Debian 12, 1 core / 512 MB,
-`RENDERER_IP`, Tailscale `TAILSCALE_IP`, timezone `America/New_York`).
+`RENDERER_IP`, optionally on Tailscale, in your local timezone).
 
 ## Architecture
 ```
-Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
+Kindle 4 (KINDLE_IP)                            kindle-renderer (RENDERER_IP)  
 ┌──────────────────────────────┐   GET /key?k=pgfwd   ┌─────────────────────────────────┐
 │ keys.sh: reads /dev/input/   │ ───────────────────▶ │ kdash.py serve (systemd)        │
 │ event0 (keypad), event1      │ ◀─────────────────── │  · HTTP :8080, key → UI state   │
@@ -149,11 +149,17 @@ kdash render /tmp/x.png weather [menu|zip|browse] [land]   # preview a screen wi
 On the Kindle: `/var/tmp/kdash-keys.log` (button daemon), `sh /mnt/us/kdash/show.sh stop` (normal UI).
 
 ## Deploying changes from this repo
+Personal values live in git-ignored files, each with a `.example` copy to start from:
+
+| File | Holds |
+|---|---|
+| `deploy.env` | SSH targets for `deploy.sh` (`KINDLE=root@...`, `RENDERER=root@...`) |
+| `kindle/kdash.conf` | the renderer's URL for `keys.sh` (copied to `/mnt/us/kdash/kdash.conf`) |
+| `renderer/config.toml` | the renderer's config (lives at `/opt/kindle-dash/config.toml`) |
+| `PLAN.md` | your own progress notes (start from `PLAN.example.md`) |
+
 ```
-tar -cf - -C renderer kdash.py kdcore.py kdscreens.py config.example.toml systemd | ssh root@RENDERER_IP \
-  'cd /opt/kindle-dash && tar -xf - --no-same-owner && chown -R kdash:kdash . && \
-   cp systemd/kindle-dash.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart kindle-dash'
-ssh root@KINDLE_IP 'cat > /mnt/us/kdash/show.sh' < kindle/show.sh
-ssh root@KINDLE_IP 'cat > /mnt/us/kdash/keys.sh; kill $(cat /var/tmp/kdash-keys.pid)' < kindle/keys.sh
+sh deploy.sh            # renderer + Kindle
+sh deploy.sh renderer   # kdash*.py and the systemd unit, then restart kindle-dash
+sh deploy.sh kindle     # show.sh, keys.sh, kdash.conf, then restart the button daemon
 ```
-(After the kill, the next minute push restarts keys.sh.)

@@ -10,3 +10,10 @@ id_*
 # python
 __pycache__/
 .venv/
+
+# personal settings (copy the .example next to each)
+deploy.env
+kindle/kdash.conf
+renderer/config.toml
+renderer/state/
+PLAN.md

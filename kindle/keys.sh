@@ -5,10 +5,12 @@
 # renderer turns that double-press into a "switch to the Kindle UI?" confirmation).
 # A watchdog draws an offline clock when the renderer stops pushing frames.
 # Started (and kept alive) by show.sh; logs to /var/tmp/kdash-keys.log.
-RENDERER=${KDASH_RENDERER:-http://RENDERER_IP:8080}
+DIR=/mnt/us/kdash
+# Per-device settings, not in git: copy kdash.conf.example to /mnt/us/kdash/kdash.conf.
+[ -f $DIR/kdash.conf ] && . $DIR/kdash.conf
+RENDERER=${KDASH_RENDERER:-$RENDERER}
 CURL=/mnt/us/usbnet/bin/curl
 FBINK=/mnt/us/usbnet/bin/fbink
-DIR=/mnt/us/kdash
 FLAG=/var/tmp/kdash.active          # dashboard owns the screen
 LASTHOME=/var/tmp/kdash.lasthome
 OFFLINE=/var/tmp/kdash.offline      # offline clock is on screen (holds the minute last drawn)
@@ -178,6 +180,10 @@ offline_watch() {
     done
 }
 
+if [ -z "$RENDERER" ]; then
+    log "no RENDERER set: copy kdash.conf.example to $DIR/kdash.conf"
+    exit 1
+fi
 log "starting, renderer $RENDERER"
 watch /dev/input/event0 &
 watch /dev/input/event1 &

@@ -42,7 +42,7 @@ ssh root@KINDLE_IP '/usr/sbin/eips -c; /usr/sbin/eips -f -g /mnt/us/testcard.png
 `scp` needs `-O` (legacy protocol), because dropbear has no sftp-server.
 - An ssh session's PATH is only `/usr/bin:/bin`, so call `/usr/sbin/eips` and `/mnt/us/usbnet/bin/*`
   with full paths.
-- The IP comes from DHCP (`KINDLE_IP` on 2026-12-07). Reserve it on the router.
+- The IP comes from DHCP. Reserve it on the router.
 - Wi-Fi turns off when the Kindle sleeps, so SSH only works while it's awake.
 
 The K4 jailbreak doesn't depend on the firmware version, so the original research notes apply.

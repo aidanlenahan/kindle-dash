@@ -508,11 +508,13 @@ def get_agenda(cfg: dict, now: datetime) -> list[dict] | None:
 
 # ---- homelab
 
-DEFAULT_HOSTS = [
-    {"name": "Router", "host": "192.168.1.1", "port": 80},
-    {"name": "Kindle", "host": "KINDLE_IP", "port": 22},
-    {"name": "Renderer", "host": "127.0.0.1", "port": 8080},
-]
+def default_hosts(cfg: dict) -> list[dict]:
+    """Without [homelab] hosts: the Kindle (from [kindle] host) and this renderer."""
+    hosts = [{"name": "Renderer", "host": "127.0.0.1", "port": int(cfg["server"].get("port", 8080))}]
+    kindle = cfg["kindle"].get("host", "").split("@")[-1]
+    if kindle:
+        hosts.insert(0, {"name": "Kindle", "host": kindle, "port": 22})
+    return hosts
 
 
 def _probe(h: dict) -> dict:
@@ -526,7 +528,7 @@ def _probe(h: dict) -> dict:
 
 def get_homelab(cfg: dict) -> list[dict]:
     """TCP-connect each host (no root needed for ICMP); keep the last 60 results per host for uptime."""
-    hosts = cfg["homelab"].get("hosts", DEFAULT_HOSTS)
+    hosts = cfg["homelab"].get("hosts") or default_hosts(cfg)
     c = read_json("homelab.json", {})
     if time.time() - c.get("t", 0) >= 55:
         with ThreadPoolExecutor(max_workers=8) as ex:

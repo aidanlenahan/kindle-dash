@@ -12,7 +12,7 @@
 - [x] Copy `data.tar.gz`, `ENABLE_DIAGS`, `diagnostic_logs/` to E:\, then restart into diags → R) Reboot
 - [x] Confirm the "You are Jailbroken" book (2026-12-07; the payload cleaned itself up)
 - [x] Install USBNetwork (K4 build) via native Update Your Kindle (2026-12-07; log: `Done!`)
-- [x] Set up key-based SSH and get a first shell (`root@KINDLE_IP`, 2026-12-07)
+- [x] Set up key-based SSH and get a first shell (`root@KINDLE_IP`)
 - [x] Start sshd automatically at boot (`usbnet/auto`)
 - [ ] Reserve the Kindle's IP on the router
 - [ ] *(optional)* MKK + KUAL, screensaver hack
@@ -23,10 +23,10 @@
 - [x] Push model instead of fetch/suspend: the renderer pushes every minute and the Kindle stays awake on a charger
 
 ## 3. Renderer ⬅ current (see [docs/renderer.md](docs/renderer.md))
-- [x] Stack: Python + Pillow on the `kindle-renderer` LXC (RENDERER_IP), `kdash.py serve` systemd service
+- [x] Stack: Python + Pillow on the `kindle-renderer` LXC (`RENDERER_IP`), `kdash.py serve` systemd service
 - [x] Widgets: clock, date, timers (`kdash timer add NAME 45m`)
-- [x] Weather: ZIP 12345 → Your Town, ST via zippopotam.us + Open-Meteo, °F / mph
-- [x] Tailscale on the renderer (TAILSCALE_IP)
+- [x] Weather: ZIP → town via zippopotam.us + Open-Meteo, °F / mph
+- [x] Tailscale on the renderer
 - [x] Buttons: page keys switch screens, Menu opens options, Back goes up, 5-way navigates
 - [x] Screens: home, big clock, weather detail, timers (preset grid), calendar
 - [x] Menu: go to screen, start timer, settings (ZIP, units, 12/24 h, full refresh), use as a Kindle, restart
@@ -47,5 +47,5 @@
 
 ## 4. Polish
 - [ ] Always plugged in (decided); check that the battery holds at 100% on a charger
-- [ ] Reserve the Kindle's IP (`.235`) on the router
+- [ ] Reserve the Kindle's IP on the router
 - [ ] Mount or stand

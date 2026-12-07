@@ -121,7 +121,7 @@ Config: `HOST_IP=192.168.15.201`, `KINDLE_IP=192.168.15.244`, `USE_VOLUMD="true"
 - The first try said it "failed to start usb". That's the K4's g_ether gadget failing to load (a known
   K4 issue, worse when it's plugged into a PC). Fix: `K3_WIFI_SSHD_ONLY="true"`, which starts only sshd
   on Wi-Fi and leaves USB in mass-storage mode.
-- The PC's LAN is `192.168.1.0/24` (Ethernet; the router is `.1`). Scanning port 22 found no
+- The PC was on the home LAN over Ethernet. Scanning port 22 found no
   `dropbear_2020.81` host yet; the Kindle wasn't on this subnet or sshd wasn't running.
 
 ## After the jailbreak
