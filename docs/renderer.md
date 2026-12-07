@@ -43,7 +43,7 @@ On the sleep screen, any button only wakes the dashboard. While a timer alert fl
 the flash; Back dismisses the alert box. In landscape the 5-way follows the screen
 (pushing toward what's now "up" on screen moves up).
 
-Key codes: pgback 104 (left) / 193 (right), pgfwd 109 (left) / 191 (right), home 102, back 158, menu 139,
+Key codes: pgback (upper buttons) 193 (left) / 109 (right), pgfwd (lower buttons) 104 (left) / 191 (right), home 102, back 158, menu 139,
 kbd 29, up 103, down 108, left 105, right 106, press 194.
 
 ## Screens (22, each in portrait and landscape)

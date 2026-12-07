@@ -23,8 +23,8 @@ log() { echo "$(date '+%H:%M:%S') $*"; }
 # Kindle 4 key codes (keypad on event0, 5-way on event1).
 keyname() {
     case "$1" in
-        191|109) echo pgfwd ;;   # bottom page button, right / left side
-        193|104) echo pgback ;;  # top page button, right / left side
+        193|109) echo pgback ;;  # upper page buttons, left / right side (checked on the device)
+        104|191) echo pgfwd ;;   # lower page buttons, left / right side
         102) echo home ;;
         158) echo back ;;
         139) echo menu ;;
