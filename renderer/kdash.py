@@ -245,9 +245,8 @@ def render(cfg: dict, battery: str | None = None) -> Image.Image:
         d.text((x2, y + 76), f"Feels {round(cur['apparent_temperature'])}°  ·  {round(cur['wind_speed_10m'])} mph",
                font=font("regular", 22), fill=0, anchor="ls")
         hi, lo, pop = daily["temperature_2m_max"][0], daily["temperature_2m_min"][0], daily["precipitation_probability_max"][0]
-        d.text((x2, y + 110), f"H {round(hi)}°  L {round(lo)}°  ·  {pop or 0}% rain",
-               font=font("regular", 22), fill=0, anchor="ls")
-        place = wx.get("label", "") + ("  (stale)" if wx.get("stale") else "")
+        d.text((x2, y + 110), f"H {round(hi)}°  L {round(lo)}°", font=font("regular", 22), fill=0, anchor="ls")
+        place = f"{pop or 0}% rain today  ·  {wx.get('label', '')}" + ("  (stale)" if wx.get("stale") else "")
         d.text((x2, y + 140), place, font=font("regular", 18), fill=90, anchor="ls")
 
         # hourly strip: next 6 slots, every 2 hours

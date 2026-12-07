@@ -25,7 +25,7 @@
 ## 3. Renderer ⬅ current (see [docs/renderer.md](docs/renderer.md))
 - [x] Stack: Python + Pillow on the `kindle-renderer` LXC (RENDERER_IP), systemd timer every minute
 - [x] Widgets: clock, date, timers (`kdash timer add NAME 45m`)
-- [ ] Weather: set the location in config.toml
+- [x] Weather: Your Town, ST 12345 (40.0, -74.0) via Open-Meteo, °F / mph
 - [ ] Tailscale on the renderer: installed, waiting for login
 - [ ] Calendar? Other widgets?
 
