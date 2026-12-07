@@ -23,11 +23,16 @@
 - [x] Push model instead of fetch/suspend: the renderer pushes every minute and the Kindle stays awake on a charger
 
 ## 3. Renderer ⬅ current (see [docs/renderer.md](docs/renderer.md))
-- [x] Stack: Python + Pillow on the `kindle-renderer` LXC (RENDERER_IP), systemd timer every minute
+- [x] Stack: Python + Pillow on the `kindle-renderer` LXC (RENDERER_IP), `kdash.py serve` systemd service
 - [x] Widgets: clock, date, timers (`kdash timer add NAME 45m`)
-- [x] Weather: Your Town, ST 12345 (40.0, -74.0) via Open-Meteo, °F / mph
-- [ ] Tailscale on the renderer: installed, waiting for login
-- [ ] Calendar? Other widgets?
+- [x] Weather: ZIP 12345 → Your Town, ST via zippopotam.us + Open-Meteo, °F / mph
+- [x] Tailscale on the renderer (TAILSCALE_IP)
+- [x] Buttons: page keys switch screens, Menu opens options, Back goes up, 5-way navigates
+- [x] Screens: home, big clock, weather detail, timers (preset grid), calendar
+- [x] Menu: go to screen, start timer, settings (ZIP, units, 12/24 h, full refresh), use as a Kindle, restart
+- [ ] Eventually: show calendar events (an agenda, plus events on the calendar screen)
+- [ ] Eventually: show tasks from my own open-source Todoist remake (probably `../todontist`), next to the events
+- [ ] Other widgets?
 
 ## 4. Polish
 - [ ] Always plugged in (decided); check that the battery holds at 100% on a charger

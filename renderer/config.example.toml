@@ -5,15 +5,18 @@ host = "root@KINDLE_IP"
 key = "/opt/kindle-dash/.ssh/kindle"
 
 [weather]
-# Either a place name (geocoded once with Open-Meteo, add ", State/Country" to disambiguate)...
-# place = "Springfield, Illinois"
-# ...or exact coordinates:
-# latitude = 40.71
-# longitude = -74.01
-temperature_unit = "fahrenheit"   # or "celsius"
-wind_speed_unit = "mph"           # or "kmh"
-refresh_minutes = 10
+# Defaults only: the ZIP can be changed on the Kindle (Menu > Settings), saved in state/settings.json.
+# zip = "12345"
+# place = "Your Town, ST"
+# latitude = 40.0
+# longitude = -74.0
+temperature_unit = "fahrenheit"   # or "celsius" (also switchable on the Kindle)
 
 [display]
 clock_24h = false
 full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghosting; others are partial
+
+[server]
+bind = "0.0.0.0"
+port = 8080
+# allow = ["KINDLE_IP", "127.0.0.1"]   # default: the Kindle's IP + localhost

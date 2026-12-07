@@ -1,51 +1,73 @@
 # Renderer
 
 The renderer runs on **kindle-renderer**: a Proxmox LXC (unprivileged, Debian 12, 1 core / 512 MB,
-`RENDERER_IP`, timezone `America/New_York`).
+`RENDERER_IP`, Tailscale `TAILSCALE_IP`, timezone `America/New_York`).
 
-## How a frame gets to the screen
-Every minute, `kindle-dash.timer` → `kindle-dash.service` runs `kdash.py update` as the `kdash` user:
-1. It renders a 600×800 8-bit gray PNG (Pillow, DejaVu fonts) to `/opt/kindle-dash/state/dash.png`.
-2. Over one SSH connection (key `/opt/kindle-dash/.ssh/kindle`), it pipes the PNG to the Kindle's
-   `/var/tmp/kdash.png` (tmpfs, so no flash wear) and runs `sh /mnt/us/kdash/show.sh partial|full`.
-3. `show.sh` (source: [kindle/show.sh](../kindle/show.sh)) draws it with `eips` and prints the battery %,
-   which is saved to `state/kindle.json` for the next frame's footer.
-
-A full (flashing) refresh happens every 30 minutes to clear ghosting; the other frames use partial
-refreshes. A run takes about 0.5 s.
-
-## Dedicated-display mode on the Kindle
-On the first draw after each Kindle boot, `show.sh`:
-- sets `lipc-set-prop com.lab126.powerd preventScreenSaver 1`, so it never sleeps and Wi-Fi stays up
-  (powerd itself keeps running for battery housekeeping), and
-- runs `/etc/init.d/framework stop`, so the home screen and screensaver can't draw over the dashboard.
-
-The flag lives in `/var/tmp/kdash.active` (tmpfs), so a reboot resets it and the next push takes over again.
-While the framework is stopped, **the Kindle's buttons and menus do nothing**. To get the normal UI back:
+## Architecture
 ```
-ssh root@KINDLE_IP 'sh /mnt/us/kdash/show.sh stop'      # and stop the timer first, see below
+Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
+┌──────────────────────────────┐   GET /key?k=pgfwd   ┌─────────────────────────────────┐
+│ keys.sh: reads /dev/input/   │ ───────────────────▶ │ kdash.py serve (systemd)        │
+│ event0 (keypad), event1      │ ◀─────────────────── │  · HTTP :8080, key → UI state   │
+│ (5-way) with dd + hexdump    │  PNG + X-Kdash-*      │  · renders the frame (Pillow)   │
+│ show.sh: eips draw, takeover │                      │  · every minute: push frame over │
+│ /var/tmp = tmpfs (no wear)   │ ◀── ssh every minute ─│    SSH (cat > png; show.sh)     │
+└──────────────────────────────┘                      └─────────────────────────────────┘
 ```
-Or hold the power switch about 15 s to reboot. The renderer takes over again on its next push.
+- **The renderer owns all state** (`state/ui.json`: mode, screen, menu, ZIP editor; `state/settings.json`;
+  `state/timers.json`). The Kindle only forwards key presses and draws PNGs.
+- Response headers: `X-Kdash-Refresh: partial|full`, `X-Kdash-Action: draw|kindle|reboot|takeover`.
+- Only the Kindle's IP and localhost may call `/key` (`[server] allow` in config.toml).
+- On each push, `show.sh` restarts `keys.sh` (via `start-stop-daemon -b`) if it isn't running, so after a
+  Kindle reboot, buttons work again within a minute, with no changes to the Kindle's root filesystem.
 
-## Operating it (on kindle-renderer)
+## Buttons
+| Button | Screens | Menu | ZIP editor |
+|---|---|---|---|
+| Page fwd / back (either side) | next / previous screen | – | – |
+| 5-way left / right | previous / next screen (moves the preset on Timers) | back / enter | move cursor |
+| 5-way up / down | (move the preset on Timers) | move selection | change digit |
+| 5-way press | (start the preset on Timers) | select | save, looks up the ZIP |
+| Menu (☰) | open menu | close | cancel |
+| Back | go to Home screen | up a level / close | cancel |
+| Home | go to Home screen | close, go Home | – |
+| Keyboard | full refresh (clear ghosting) | – | – |
+
+Key codes (KOReader's K4 map): pgfwd 191/109, pgback 193/104, home 102, back 158, menu 139, kbd 29,
+up 103, down 108, left 105, right 106, press 194.
+
+## Screens
+1. **Home**: date, big clock, current weather, 12 h strip, timers.
+2. **Big clock**: day, date, a time sized to fit, weather line, next timer.
+3. **Weather**: current conditions, humidity, wind, sunrise/sunset, a 24 h temperature line over rain-chance bars, 7-day list.
+4. **Timers**: running timers with progress bars, and a 5-way preset grid (5/10/15/25/45/60 min, Clear all).
+5. **Calendar**: month grid with today circled, day of year, ISO week, moon phase, sunrise/sunset.
+
+A full refresh happens on every screen change, when a timer finishes, and every N minutes (a setting).
+
+## Menu
+Go to screen ▸ · Start a timer ▸ · Settings ▸ (ZIP code, units °F/°C, 12/24-hour clock, full refresh
+interval) · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
+the dashboard back) · Restart Kindle ▸ (confirm) · Close menu.
+
+ZIP codes are looked up with zippopotam.us (no key), then weather comes from Open-Meteo for those coordinates.
+
+## Operating it (on kindle-renderer, as root)
 ```
-systemctl status kindle-dash.timer            # is it scheduled
-journalctl -u kindle-dash.service -n 20       # recent runs / push errors
-systemctl disable --now kindle-dash.timer     # pause the dashboard
+systemctl status kindle-dash                  # key server + minute pusher
+journalctl -u kindle-dash -f                  # live key presses / push errors
+systemctl stop kindle-dash                    # pause (the Kindle keeps the last frame)
 kdash timer add Laundry 45m                   # timers: add NAME DURATION | list | clear [NAME]
+kdash render /tmp/x.png weather [menu|zip]    # preview a screen without the Kindle
 ```
-`kdash` is an alias for `runuser -u kdash -- env KDASH_HOME=/opt/kindle-dash python3 /opt/kindle-dash/kdash.py`.
-
-Config: `/opt/kindle-dash/config.toml` (template: [renderer/config.example.toml](../renderer/config.example.toml)).
-Weather uses Open-Meteo (no key). Set `[weather] place = "City, State"` or `latitude`/`longitude`.
+On the Kindle: `/var/tmp/kdash-keys.log` (button daemon), `sh /mnt/us/kdash/show.sh stop` (normal UI).
 
 ## Deploying changes from this repo
 ```
 tar -cf - -C renderer kdash.py config.example.toml systemd | ssh root@RENDERER_IP \
   'cd /opt/kindle-dash && tar -xf - --no-same-owner && chown -R kdash:kdash . && \
-   cp systemd/* /etc/systemd/system/ && systemctl daemon-reload'
+   cp systemd/kindle-dash.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart kindle-dash'
 ssh root@KINDLE_IP 'cat > /mnt/us/kdash/show.sh' < kindle/show.sh
+ssh root@KINDLE_IP 'cat > /mnt/us/kdash/keys.sh; kill $(cat /var/tmp/kdash-keys.pid)' < kindle/keys.sh
 ```
-
-## Tailscale
-Installed on the container (1.106.4, `/dev/net/tun` is passed through). Hostname `kindle-renderer`.
+(After the kill, the next minute push restarts keys.sh.)
