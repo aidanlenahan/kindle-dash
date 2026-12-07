@@ -27,31 +27,61 @@ Kindle 4 (KINDLE_IP)                        kindle-renderer (RENDERER_IP)
   Kindle reboot, buttons work again within a minute, with no changes to the Kindle's root filesystem.
 
 ## Buttons
-| Button | Screens | Menu | ZIP editor |
+| Button | Screens | Menu | Screen browser | ZIP editor |
+|---|---|---|---|---|
+| Page buttons (top = back, bottom = forward, both sides) | previous / next screen | previous / next menu page | previous / next page of 9 | – |
+| 5-way left / right | previous / next screen (unless the screen uses them) | back / enter | move | move cursor |
+| 5-way up / down | used by interactive screens | move selection | move | change digit |
+| 5-way press | used by interactive screens | select | open the screen | save, looks up the ZIP |
+| Menu (☰) | open menu | close | close all | cancel |
+| Back | go to your Home screen (Timers: stops the selected timer) | up a level / close | back to the menu | cancel |
+| Home | go to your Home screen | close, go Home; **on a screen in Screens ▸: make it the Home button** | make it the Home button | – |
+| Keyboard | full refresh (Timers: restart the selected timer) | – | – | – |
+
+On the sleep screen, any button only wakes the dashboard. In landscape the 5-way follows the screen
+(pushing toward what's now "up" on screen moves up).
+
+Key codes: pgback 104 (left) / 193 (right), pgfwd 109 (left) / 191 (right), home 102, back 158, menu 139,
+kbd 29, up 103, down 108, left 105, right 106, press 194.
+
+## Screens (22, each in portrait and landscape)
+| # | Screen | What it shows | Data |
 |---|---|---|---|
-| Page fwd / back (either side) | next / previous screen | next / previous menu page | – |
-| 5-way left / right | previous / next screen (moves the preset on Timers) | back / enter | move cursor |
-| 5-way up / down | (move the preset on Timers) | move selection | change digit |
-| 5-way press | (start the preset on Timers) | select | save, looks up the ZIP |
-| Menu (☰) | open menu | close | cancel |
-| Back | go to Home screen | up a level / close | cancel |
-| Home | go to Home screen | close, go Home | – |
-| Keyboard | full refresh (clear ghosting) | – | – |
+| 1 | Home | date, big clock, weather, hourly strip, timers | Open-Meteo |
+| 2 | Big clock | day, date, a time sized to fit, weather, next timer | |
+| 3 | Analog clock | watch face, date window, weather sub-dial | |
+| 4 | Word clock | the time spelled out in a letter grid (5-min steps, corner dots for the minutes between) | |
+| 5 | Flip clock | split-flap style hour and minute cards | |
+| 6 | Poster | huge weekday and date, time, the weather as a sentence | |
+| 7 | Weather | current conditions, 24 h temperature line over rain bars, 7-day list | Open-Meteo |
+| 8 | Weather art | a big drawn weather icon, temperature, 6 upcoming slots | Open-Meteo |
+| 9 | Rain, next 2 h | 15-minute precipitation bars and a "rain starting at…" line, hourly table | Open-Meteo `minutely_15` |
+| 10 | Air & sun | US AQI gauge, PM2.5/PM10/ozone/NO₂/UV, pollen (Europe only), sun-elevation curve with golden hours, moon phase | Open-Meteo air quality (no key), computed sun |
+| 11 | Calendar | month grid (dots on days with events), day of year, week, moon, sun | |
+| 12 | Agenda | upcoming events grouped by day | your ICS link(s) |
+| 13 | Year progress | day / week / month / year bars, one dot per day of the year | |
+| 14 | Timers | up to 4 timers, a 3×3 grid of 6–8 presets + Clear all | |
+| 15 | Focus | pomodoro ring: press start/pause, Back reset, up/down focus length; sessions today, 7-day bars, ntfy alerts at each switch | |
+| 16 | Habits | daily checklist (press ticks), 7-day dots, streaks; resets at midnight | `[habits]` |
+| 17 | Tally | 4 counters: right/press +1, left −1, 7-day bars; resets at midnight | `[tally]` |
+| 18 | Message board | notes posted from your phone to an ntfy topic (shown on the screen); up/down browse, press deletes | ntfy |
+| 19 | World clocks | 6 analog faces (dark at night), offset, today/tomorrow | `[worldclock]` |
+| 20 | On this day | Wikipedia's featured article and today's historical events | Wikipedia (no key) |
+| 21 | Headlines | latest headlines from RSS feeds | `[news]` feeds (BBC World, NPR default) |
+| 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
 
-On the sleep screen, any button only wakes the dashboard.
+**Timers:** at most 4 at once (the grid greys out when full); the same preset can run more than once.
+5-way up from the grid selects a timer: **Back** stops it (or dismisses a finished one), **Keyboard**
+restarts it. A finished timer stays (DONE, with a countdown) for 5 minutes, then clears itself.
+The grid always has 3 columns: with 6 presets Clear all fills the third row, with 7 it spans two slots,
+with 8 it takes one slot and becomes **CE** if "Clear all" doesn't fit (landscape).
 
-Key codes (KOReader's K4 map): pgfwd 191/109, pgback 193/104, home 102, back 158, menu 139, kbd 29,
-up 103, down 108, left 105, right 106, press 194.
-
-## Screens
-1. **Home**: date, big clock, current weather, 12 h strip, timers.
-2. **Big clock**: day, date, a time sized to fit, weather line, next timer.
-3. **Weather**: current conditions, humidity, wind, sunrise/sunset, a 24 h temperature line over rain-chance bars, 7-day list.
-4. **Timers**: running timers with progress bars, and a 5-way grid of your presets (default 5/10/15/25/45/60 min; 4 columns past 8) plus Clear all.
-5. **Calendar**: month grid with today circled, day of year, ISO week, moon phase, sunrise/sunset.
+Screens whose data needs setup show instructions instead (e.g. Agenda without an ICS link).
+A screen that throws an error draws the error instead of breaking the dashboard.
 
 Dark mode inverts the finished frame (`ImageOps.invert`). Auto switches at today's sunset/sunrise
-(9pm–7am without weather data), and the switch triggers a full refresh.
+(9pm–7am without weather data), and the switch triggers a full refresh. Landscape frames are drawn at
+800×600 and rotated to the 600×800 framebuffer.
 
 A full refresh happens on every screen change, when a timer finishes, and every N minutes (a setting).
 
@@ -59,24 +89,31 @@ A full refresh happens on every screen change, when a timer finishes, and every 
 Menus longer than 8 rows (or with set pages) show **◀ Page 2 of 4 ▶** and dots at the bottom of the
 panel; the page buttons flip pages and the 5-way also scrolls across them.
 
-Go to screen ▸ · Start a timer ▸ · Settings ▸ · Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring
-the dashboard back) · Restart Kindle ▸ (confirm) · Close menu.
+**Screens ▸** (Browse screens, then every screen; ★ marks the Home button's screen; the hint at the bottom
+says *Press Home on your favorite screen to make it the Home button*) · Start a timer ▸ · Settings ▸ ·
+Refresh screen · **Use as a Kindle** (restores the normal UI; **double-press Home** to bring the dashboard
+back) · Restart Kindle ▸ (confirm) · Close menu.
+
+**Browse screens** shows live thumbnails, 9 per page (page buttons flip); press opens one, Home makes it
+the Home button, Back returns to the menu.
 
 Settings pages:
 1. **Settings**: ZIP code, units °F/°C, 12/24-hour clock, timer alerts (ntfy), send a test alert.
-2. **Display**: theme Light/Dark/Auto, full refresh interval, **sleep on battery**, **sleep when plugged in**
-   (never / 1–60 min; defaults 10 min and never).
-3–4. **Timer presets**: tick which of 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 min appear.
+2. **Display**: theme Light/Dark/Auto, **orientation** (portrait / landscape with the 5-way on the left or
+   right), full refresh interval, **sleep on battery**, **sleep when plugged in** (never / 1–60 min;
+   defaults 10 min and never).
+3–4. **Timer presets**: tick 6 to 8 of 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 min.
 
 **Screen timeout:** after that long with no button press, the renderer draws a sleep screen and stops the
-minute updates (it still checks the button daemon and power every minute). Any button, or a timer
-finishing, wakes it. `show.sh` reports `kdash-power <battery> <plugged>`; plugged comes from the USB
-controller (`charger_state`, `chrgraw_voltage`). Plugging in when that timeout is "never" wakes it.
+minute updates (it still checks the button daemon and power every minute). Any button, a timer or focus
+phase finishing, or a new board note wakes it. `show.sh` reports `kdash-power <battery> <plugged>`;
+plugged comes from the USB controller (`charger_state`, `chrgraw_voltage`). Plugging in when that
+timeout is "never" wakes it.
 
 **Timer alerts (ntfy)**: turning it on creates a random topic (`kdash-xxxxxxxxxx`, shown
-in the menu hint) to subscribe to in the ntfy app, and **Send a test alert**. A watcher checks timers every
-5 s; when one finishes it sends the alert and pushes a full frame at once. Server, a fixed topic, a token and
-priority can go in `[ntfy]` in config.toml.
+in the menu hint) to subscribe to in the ntfy app, and **Send a test alert**. A watcher checks timers and
+the focus timer every 5 s and the message board every 30 s; on an event it alerts, wakes the screen and
+pushes a full frame at once. Server, a fixed topic, a token and priority can go in `[ntfy]` in config.toml.
 
 ZIP codes are looked up with zippopotam.us (no key), then weather comes from Open-Meteo for those coordinates.
 
@@ -86,13 +123,13 @@ systemctl status kindle-dash                  # key server + minute pusher
 journalctl -u kindle-dash -f                  # live key presses / push errors
 systemctl stop kindle-dash                    # pause (the Kindle keeps the last frame)
 kdash timer add Laundry 45m                   # timers: add NAME DURATION | list | clear [NAME]
-kdash render /tmp/x.png weather [menu|zip]    # preview a screen without the Kindle
+kdash render /tmp/x.png weather [menu|zip|browse] [land]   # preview a screen without the Kindle
 ```
 On the Kindle: `/var/tmp/kdash-keys.log` (button daemon), `sh /mnt/us/kdash/show.sh stop` (normal UI).
 
 ## Deploying changes from this repo
 ```
-tar -cf - -C renderer kdash.py config.example.toml systemd | ssh root@RENDERER_IP \
+tar -cf - -C renderer kdash.py kdcore.py kdscreens.py config.example.toml systemd | ssh root@RENDERER_IP \
   'cd /opt/kindle-dash && tar -xf - --no-same-owner && chown -R kdash:kdash . && \
    cp systemd/kindle-dash.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart kindle-dash'
 ssh root@KINDLE_IP 'cat > /mnt/us/kdash/show.sh' < kindle/show.sh

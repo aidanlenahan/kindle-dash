@@ -1,0 +1,756 @@
+"""kindle-dash core: config, state files, fonts, timers, and every data source the screens use.
+
+Everything here is plain functions over JSON files in $KDASH_HOME/state, guarded by LOCK where
+a read-modify-write could race (key presses run in HTTP threads, watchers in their own threads).
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import secrets
+import socket
+import threading
+import time
+import tomllib
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+from PIL import ImageDraw, ImageFont
+
+HOME = Path(os.environ.get("KDASH_HOME", Path(__file__).resolve().parent))
+STATE = HOME / "state"
+UA = {"User-Agent": "kindle-dash/0.3 (personal e-ink dashboard)"}
+LOCK = threading.RLock()
+PUSH_LOCK = threading.Lock()   # one SSH push at a time (minute tick vs. watchers)
+
+FONT_DIRS = [Path("/usr/share/fonts/truetype/dejavu"), HOME / "fonts", Path(__file__).resolve().parent / "fonts"]
+FONTS = {"regular": "DejaVuSans.ttf", "bold": "DejaVuSans-Bold.ttf", "mono": "DejaVuSansMono.ttf",
+         "monob": "DejaVuSansMono-Bold.ttf", "serif": "DejaVuSerif.ttf", "serifb": "DejaVuSerif-Bold.ttf",
+         "cond": "DejaVuSansCondensed-Bold.ttf", "light": "DejaVuSans-ExtraLight.ttf"}
+FONT_FALLBACK = {"monob": "mono", "serif": "regular", "serifb": "bold", "cond": "bold", "light": "regular"}
+
+WMO = {
+    0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Fog", 48: "Freezing fog",
+    51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
+    61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain",
+    71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+    80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers",
+    95: "Thunderstorm", 96: "Thunderstorm, hail", 99: "Thunderstorm, hail",
+}
+
+PRESETS = [5, 10, 15, 25, 45, 60]            # default timer presets (minutes)
+PRESET_CHOICES = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120]
+PRESET_MIN, PRESET_MAX = 6, 8                # the Timers grid has 9 slots: presets + Clear all
+MAX_TIMERS = 4
+DONE_KEEP_MIN = 5                            # a finished timer stays on screen this long
+SLEEP_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]  # screen timeout in minutes; 0 = never
+THEMES = ["light", "dark", "auto"]
+THEME_LABELS = {"light": "Light", "dark": "Dark", "auto": "Auto (dark after sunset)"}
+ORIENTATIONS = ["portrait", "land_left", "land_right"]
+ORIENT_LABELS = {"portrait": "Portrait", "land_left": "Landscape, 5-way on left",
+                 "land_right": "Landscape, 5-way on right"}
+
+
+# ======================================================================= config / state
+
+def load_config() -> dict:
+    path = HOME / "config.toml"
+    cfg = tomllib.loads(path.read_text()) if path.exists() else {}
+    for k in ("kindle", "weather", "display", "server", "ntfy", "calendar", "homelab", "news",
+              "habits", "tally", "worldclock", "pomodoro", "board"):
+        cfg.setdefault(k, {})
+    return cfg
+
+
+def read_json(name: str, default):
+    try:
+        return json.loads((STATE / name).read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def write_json(name: str, data) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = STATE / (name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1))
+    tmp.replace(STATE / name)
+
+
+def settings(cfg: dict) -> dict:
+    """Effective settings: config.toml defaults overridden by on-device changes (state/settings.json)."""
+    w, d, n = cfg["weather"], cfg["display"], cfg["ntfy"]
+    s = {
+        "zip": w.get("zip", ""),
+        "place": w.get("place", ""),
+        "lat": w.get("latitude"),
+        "lon": w.get("longitude"),
+        "units": "C" if w.get("temperature_unit", "fahrenheit").startswith("c") else "F",
+        "clock24": bool(d.get("clock_24h", False)),
+        "full_refresh": int(d.get("full_refresh_minutes", 30)),
+        "theme": d.get("theme", "light"),
+        "orientation": d.get("orientation", "portrait"),
+        "home_screen": d.get("home_screen", "home"),
+        "ntfy": bool(n.get("enabled", bool(n.get("topic")))),
+        "ntfy_topic": n.get("topic", ""),
+        "board_topic": cfg["board"].get("topic", ""),
+        "presets": list(d.get("timer_presets", PRESETS)),
+        "sleep_battery": int(d.get("sleep_on_battery_minutes", 10)),
+        "sleep_plugged": int(d.get("sleep_plugged_in_minutes", 0)),
+    }
+    s.update(read_json("settings.json", {}))
+    s["ntfy_server"] = n.get("server", "https://ntfy.sh").rstrip("/")   # config.toml only
+    # 6 to 8 presets, sorted: trim extras, top up from the defaults
+    p = sorted({int(m) for m in s["presets"]})[:PRESET_MAX]
+    for m in PRESETS:
+        if len(p) >= PRESET_MIN:
+            break
+        if m not in p:
+            p.append(m)
+    s["presets"] = sorted(p)
+    if s["orientation"] not in ORIENTATIONS:
+        s["orientation"] = "portrait"
+    return s
+
+
+def save_setting(**kv) -> None:
+    cur = read_json("settings.json", {})
+    cur.update(kv)
+    write_json("settings.json", cur)
+
+
+def ui_state() -> dict:
+    ui = read_json("ui.json", {})
+    ui.setdefault("mode", "dash")      # dash | kindle
+    ui.setdefault("screen", "home")    # screen id
+    ui.setdefault("menu", None)        # {"path": [...], "sel": int} or None
+    ui.setdefault("browse", None)      # {"sel": int} while the screen browser is open
+    ui.setdefault("edit", None)        # {"digits": "12345", "pos": 0} while editing the ZIP
+    ui.setdefault("tsel", 0)           # timers screen: grid slot (int) or "t:<timer id>"
+    ui.setdefault("asleep", False)     # screen timeout reached: sleep screen, no minute updates
+    ui.setdefault("last_key", datetime.now().isoformat(timespec="seconds"))
+    return ui
+
+
+def new_topic(prefix: str = "kdash-") -> str:
+    return prefix + "".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(10))
+
+
+# ======================================================================= fonts / text
+
+@lru_cache(maxsize=512)
+def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
+    for k in (kind, FONT_FALLBACK.get(kind, "regular")):
+        for d in FONT_DIRS:
+            p = d / FONTS[k]
+            if p.exists():
+                return ImageFont.truetype(str(p), size)
+    raise FileNotFoundError(f"font {FONTS[kind]} not found in {FONT_DIRS}")
+
+
+def fit(d: ImageDraw.ImageDraw, text: str, kind: str, max_w: float, size: int) -> ImageFont.FreeTypeFont:
+    while size > 10 and d.textlength(text, font=font(kind, size)) > max_w:
+        size -= 2 if size < 40 else 4
+    return font(kind, size)
+
+
+def wrap(d: ImageDraw.ImageDraw, text: str, f: ImageFont.FreeTypeFont, max_w: float, max_lines: int = 99) -> list[str]:
+    """Greedy word wrap; the last line gets an ellipsis if text is cut."""
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = f"{cur} {w}".strip()
+        if d.textlength(t, font=f) <= max_w or not cur:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        last = lines[-1]
+        while last and d.textlength(last + "…", font=f) > max_w:
+            last = last[:-1]
+        lines[-1] = last.rstrip() + "…"
+    return lines
+
+
+# ======================================================================= time helpers
+
+def clock_text(dt: datetime, clock24: bool) -> tuple[str, str]:
+    if clock24:
+        return dt.strftime("%H:%M"), ""
+    return f"{dt.hour % 12 or 12}:{dt.minute:02d}", "AM" if dt.hour < 12 else "PM"
+
+
+def short_time(dt: datetime, clock24: bool) -> str:
+    a, b = clock_text(dt, clock24)
+    return f"{a} {b}".strip()
+
+
+def hour_label(dt: datetime, clock24: bool) -> str:
+    return dt.strftime("%H:%M") if clock24 else f"{dt.hour % 12 or 12}{'am' if dt.hour < 12 else 'pm'}"
+
+
+def fmt_left(left: timedelta) -> str:
+    secs = max(0, int(left.total_seconds()))
+    h, rem = divmod(secs, 3600)
+    m = rem // 60
+    if h:
+        return f"{h} h {m:02d} m"
+    return f"{m} min" if m else "<1 min"
+
+
+def moon_phase(d: date) -> tuple[str, float, float]:
+    """Approximate moon phase: name, illuminated fraction, and age as a 0..1 fraction of the cycle."""
+    synodic = 29.530588853
+    age = ((datetime(d.year, d.month, d.day, 12) - datetime(2000, 1, 6, 18, 14)).total_seconds() / 86400) % synodic
+    illum = (1 - math.cos(2 * math.pi * age / synodic)) / 2
+    names = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
+             "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
+    return names[int((age / synodic) * 8 + 0.5) % 8], illum, age / synodic
+
+
+def sun_elevation(lat: float, lon: float, when: datetime) -> float:
+    """Solar elevation in degrees (low-precision almanac formula, good to a fraction of a degree)."""
+    utc = when.astimezone(timezone.utc)
+    d = (utc - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400
+    g = math.radians((357.529 + 0.98560028 * d) % 360)
+    q = (280.459 + 0.98564736 * d) % 360
+    lam = math.radians((q + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g)) % 360)
+    eps = math.radians(23.439 - 0.00000036 * d)
+    ra = math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))
+    dec = math.asin(math.sin(eps) * math.sin(lam))
+    gmst = (18.697374558 + 24.06570982441908 * d) % 24
+    ha = math.radians((gmst * 15 + lon) % 360) - ra
+    la = math.radians(lat)
+    return math.degrees(math.asin(math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(ha)))
+
+
+def is_dark(s: dict, wx: dict | None, now: datetime) -> bool:
+    theme = s.get("theme", "light")
+    if theme != "auto":
+        return theme == "dark"
+    try:
+        rise = datetime.fromisoformat(wx["daily"]["sunrise"][0])
+        sset = datetime.fromisoformat(wx["daily"]["sunset"][0])
+        return now < rise or now >= sset
+    except (TypeError, KeyError, IndexError, ValueError):
+        return now.hour >= 21 or now.hour < 7
+
+
+def sun_times(wx: dict | None, clock24: bool) -> tuple[datetime | None, datetime | None]:
+    try:
+        return datetime.fromisoformat(wx["daily"]["sunrise"][0]), datetime.fromisoformat(wx["daily"]["sunset"][0])
+    except (TypeError, KeyError, IndexError, ValueError):
+        return None, None
+
+
+# ======================================================================= cached fetches
+
+def cached(name: str, key, ttl: float, fetch):
+    """Return state/cache_<name>.json if fresh and for the same key, else fetch(); stale data beats none."""
+    c = read_json(f"cache_{name}.json", {})
+    if c.get("key") == key and time.time() - c.get("t", 0) < ttl:
+        return c["data"]
+    try:
+        data = fetch()
+        write_json(f"cache_{name}.json", {"key": key, "t": time.time(), "data": data})
+        return data
+    except Exception:
+        if c.get("key") == key and "data" in c:
+            return c["data"]
+        raise
+
+
+def get_weather(s: dict) -> dict | None:
+    if s.get("lat") is None or s.get("lon") is None:
+        return None
+    lat, lon = float(s["lat"]), float(s["lon"])
+    unit = "celsius" if s["units"] == "C" else "fahrenheit"
+
+    def fetch():
+        r = requests.get("https://api.open-meteo.com/v1/forecast", headers=UA, timeout=10, params={
+            "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 7,
+            "temperature_unit": unit, "wind_speed_unit": "kmh" if unit == "celsius" else "mph",
+            "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day",
+            "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max",
+            "minutely_15": "precipitation", "forecast_minutely_15": 12,
+        })
+        r.raise_for_status()
+        return r.json()
+    return cached("weather", [lat, lon, unit, 3], 600, fetch)
+
+
+def safe(fn, *args):
+    """(data, error) – a broken data source must never blank a screen."""
+    try:
+        return fn(*args), None
+    except Exception as e:
+        return None, str(e)[:70]
+
+
+def get_air(s: dict) -> dict | None:
+    if s.get("lat") is None:
+        return None
+    lat, lon = float(s["lat"]), float(s["lon"])
+
+    def fetch():
+        r = requests.get("https://air-quality-api.open-meteo.com/v1/air-quality", headers=UA, timeout=10, params={
+            "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
+            "current": "us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,uv_index,alder_pollen,birch_pollen,grass_pollen,ragweed_pollen",
+            "hourly": "us_aqi,uv_index",
+        })
+        r.raise_for_status()
+        return r.json()
+    return cached("air", [lat, lon], 1800, fetch)
+
+
+def get_wiki(now: datetime) -> dict:
+    """Wikipedia's daily feed: today's featured article and 'on this day' events (free, no key)."""
+    def fetch():
+        r = requests.get(f"https://en.wikipedia.org/api/rest_v1/feed/featured/{now:%Y/%m/%d}", headers=UA, timeout=12)
+        r.raise_for_status()
+        j = r.json()
+        tfa = j.get("tfa") or {}
+        events = [{"year": e.get("year"), "text": e.get("text", "")} for e in j.get("onthisday", [])]
+        return {"tfa": {"title": (tfa.get("titles") or {}).get("normalized", ""), "extract": tfa.get("extract", "")},
+                "events": sorted(events, key=lambda e: -(e["year"] or 0))}
+    return cached("wiki", now.strftime("%Y-%m-%d"), 6 * 3600, fetch)
+
+
+DEFAULT_FEEDS = ["https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.npr.org/1001/rss.xml"]
+
+
+def get_news(cfg: dict) -> list[dict]:
+    feeds = cfg["news"].get("feeds", DEFAULT_FEEDS)
+
+    def fetch():
+        out = []
+        for url in feeds:
+            try:
+                r = requests.get(url, headers=UA, timeout=10)
+                r.raise_for_status()
+                root = ET.fromstring(r.content)
+                src = (root.findtext("channel/title") or url.split("/")[2]).replace(" - News", "")
+                src = cfg["news"].get("names", {}).get(url, src)
+                for it in root.iter("item"):
+                    when = None
+                    pd = it.findtext("pubDate")
+                    if pd:
+                        try:
+                            from email.utils import parsedate_to_datetime
+                            when = parsedate_to_datetime(pd).astimezone().replace(tzinfo=None).isoformat()
+                        except (TypeError, ValueError):
+                            pass
+                    out.append({"title": (it.findtext("title") or "").strip(), "source": src, "when": when})
+            except Exception:
+                continue
+        if not out:
+            raise RuntimeError("no feeds reachable")
+        out.sort(key=lambda x: x["when"] or "", reverse=True)
+        return out[:40]
+    return cached("news", feeds, 1200, fetch)
+
+
+# ---- calendar (ICS)
+
+def _ics_dt(v: str, p: dict) -> tuple[datetime, bool]:
+    v = v.strip()
+    if p.get("VALUE") == "DATE" or len(v) == 8:
+        return datetime.strptime(v[:8], "%Y%m%d"), True
+    dt = datetime.strptime(v[:15], "%Y%m%dT%H%M%S")
+    if v.endswith("Z"):
+        return dt.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None), False
+    if "TZID" in p:
+        try:
+            return dt.replace(tzinfo=ZoneInfo(p["TZID"].strip('"'))).astimezone().replace(tzinfo=None), False
+        except Exception:
+            pass
+    return dt, False
+
+
+DAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+
+
+def _occurrences(ev: dict, lo: datetime, hi: datetime) -> list[datetime]:
+    start = ev["start"]
+    rr = ev.get("rrule")
+    if not rr:
+        return [start]
+    freq, interval = rr.get("FREQ", "DAILY"), int(rr.get("INTERVAL", 1))
+    count = int(rr["COUNT"]) if "COUNT" in rr else None
+    until = _ics_dt(rr["UNTIL"], {})[0] if "UNTIL" in rr else None
+    byday = rr.get("BYDAY", "").split(",") if rr.get("BYDAY") else []
+    out, n, k = [], 0, 0
+    while k < 3000:
+        if freq == "DAILY":
+            cands = [start + timedelta(days=k * interval)]
+        elif freq == "WEEKLY":
+            wk = start - timedelta(days=start.weekday()) + timedelta(weeks=k * interval)
+            days = [DAYS.index(b[-2:]) for b in byday if b[-2:] in DAYS] or [start.weekday()]
+            cands = sorted(wk + timedelta(days=dd) for dd in days)
+        elif freq == "MONTHLY":
+            y, m = divmod(start.month - 1 + k * interval, 12)
+            y, m = start.year + y, m + 1
+            cands = []
+            if byday and byday[0][:-2].lstrip("+-").isdigit():         # e.g. 2TU, -1FR
+                nth, wd = int(byday[0][:-2]), DAYS.index(byday[0][-2:])
+                first = datetime(y, m, 1, start.hour, start.minute)
+                days_in = ((first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+                hits = [first.replace(day=dd) for dd in range(1, days_in + 1) if first.replace(day=dd).weekday() == wd]
+                if hits and -len(hits) <= nth <= len(hits) and nth != 0:
+                    cands = [hits[nth - 1 if nth > 0 else nth]]
+            else:
+                try:
+                    cands = [start.replace(year=y, month=m)]
+                except ValueError:
+                    cands = []
+        elif freq == "YEARLY":
+            try:
+                cands = [start.replace(year=start.year + k * interval)]
+            except ValueError:
+                cands = []
+        else:
+            return [start]
+        stop = False
+        for c in cands:
+            if c < start:
+                continue
+            if (until and c > until) or (count is not None and n >= count) or c > hi:
+                stop = True
+                break
+            n += 1
+            if c not in ev["exdate"] and c >= lo - timedelta(days=2):
+                out.append(c)
+        if stop:
+            break
+        k += 1
+    return out
+
+
+def parse_ics(text: str, lo: datetime, hi: datetime) -> list[dict]:
+    lines = re.sub(r"\r?\n[ \t]", "", text).splitlines()
+    events, cur = [], None
+    for ln in lines:
+        if ln.startswith("BEGIN:VEVENT"):
+            cur = {"exdate": [], "summary": "(no title)", "location": ""}
+        elif ln.startswith("END:VEVENT"):
+            if cur and "start" in cur:
+                events.append(cur)
+            cur = None
+        elif cur is not None and ":" in ln:
+            k, v = ln.split(":", 1)
+            name, *params = k.split(";")
+            p = dict(x.split("=", 1) for x in params if "=" in x)
+            unesc = v.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ").replace("\\N", " ")
+            if name == "DTSTART":
+                cur["start"], cur["allday"] = _ics_dt(v, p)
+            elif name == "DTEND":
+                cur["end"] = _ics_dt(v, p)[0]
+            elif name == "SUMMARY":
+                cur["summary"] = unesc
+            elif name == "LOCATION":
+                cur["location"] = unesc
+            elif name == "UID":
+                cur["uid"] = v
+            elif name == "STATUS":
+                cur["status"] = v
+            elif name == "RRULE":
+                cur["rrule"] = dict(x.split("=", 1) for x in v.split(";") if "=" in x)
+            elif name == "EXDATE":
+                cur["exdate"] += [_ics_dt(x, p)[0] for x in v.split(",")]
+            elif name == "RECURRENCE-ID":
+                cur["recid"] = _ics_dt(v, p)[0]
+    moved = {(e.get("uid"), e["recid"]) for e in events if "recid" in e}
+    out = []
+    for e in events:
+        if e.get("status") == "CANCELLED":
+            continue
+        dur = (e.get("end") or e["start"] + timedelta(days=1 if e["allday"] else 0)) - e["start"]
+        occ = [e["start"]] if "recid" in e else _occurrences(e, lo, hi)
+        for o in occ:
+            if "recid" not in e and (e.get("uid"), o) in moved:
+                continue
+            if o + dur >= lo and o < hi:
+                out.append({"start": o.isoformat(), "end": (o + dur).isoformat(), "allday": e["allday"],
+                            "title": e["summary"], "where": e["location"]})
+    return sorted(out, key=lambda x: (x["start"], not x["allday"]))
+
+
+def get_agenda(cfg: dict, now: datetime) -> list[dict] | None:
+    urls = cfg["calendar"].get("ics", [])
+    if isinstance(urls, str):
+        urls = [urls]
+    if not urls:
+        return None
+    lo = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    hi = lo + timedelta(days=int(cfg["calendar"].get("days", 14)))
+
+    def fetch():
+        evs = []
+        for u in urls:
+            r = requests.get(u.replace("webcal://", "https://"), headers=UA, timeout=15)
+            r.raise_for_status()
+            evs += parse_ics(r.text, lo, hi)
+        return sorted(evs, key=lambda x: x["start"])
+    return cached("agenda", [urls, lo.isoformat()], 900, fetch)
+
+
+# ---- homelab
+
+DEFAULT_HOSTS = [
+    {"name": "Router", "host": "192.168.1.1", "port": 80},
+    {"name": "Kindle", "host": "KINDLE_IP", "port": 22},
+    {"name": "Renderer", "host": "127.0.0.1", "port": 8080},
+]
+
+
+def _probe(h: dict) -> dict:
+    t0 = time.perf_counter()
+    try:
+        socket.create_connection((h["host"], int(h.get("port", 22))), timeout=1.5).close()
+        return {"up": True, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    except OSError:
+        return {"up": False, "ms": None}
+
+
+def get_homelab(cfg: dict) -> list[dict]:
+    """TCP-connect each host (no root needed for ICMP); keep the last 60 results per host for uptime."""
+    hosts = cfg["homelab"].get("hosts", DEFAULT_HOSTS)
+    c = read_json("homelab.json", {})
+    if time.time() - c.get("t", 0) >= 55:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            res = list(ex.map(_probe, hosts))
+        hist = c.get("hist", {})
+        for h, r in zip(hosts, res):
+            hist[h["name"]] = (hist.get(h["name"], []) + [r["ms"] if r["up"] else -1])[-60:]
+        c = {"t": time.time(), "hist": hist, "now": {h["name"]: r for h, r in zip(hosts, res)}}
+        write_json("homelab.json", c)
+    out = []
+    for h in hosts:
+        hist = c["hist"].get(h["name"], [])
+        now = c["now"].get(h["name"], {"up": False, "ms": None})
+        up_pct = 100 * sum(1 for x in hist if x >= 0) / len(hist) if hist else 0
+        out.append({**h, **now, "hist": hist, "uptime": up_pct})
+    return out
+
+
+# ======================================================================= timers
+
+def _norm_timer(t: dict) -> dict:
+    t.setdefault("id", secrets.token_hex(3))
+    if "secs" not in t:
+        t["secs"] = int((datetime.fromisoformat(t["end"]) - datetime.fromisoformat(t.get("start", t["end"]))).total_seconds())
+    return t
+
+
+def active_timers(keep_done_minutes: int = DONE_KEEP_MIN) -> list[dict]:
+    """Running timers, plus finished ones for a few minutes; soonest end first. Prunes the rest."""
+    now = datetime.now()
+    with LOCK:
+        timers = [_norm_timer(t) for t in read_json("timers.json", [])]
+        keep, out = [], []
+        for t in timers:
+            end = datetime.fromisoformat(t["end"])
+            left = end - now
+            if left.total_seconds() > -keep_done_minutes * 60:
+                keep.append(t)
+                total = max(1.0, t["secs"])
+                out.append({"id": t["id"], "name": t["name"], "left": left, "done": left.total_seconds() <= 0,
+                            "frac": min(1.0, max(0.0, 1 - left.total_seconds() / total)),
+                            "end": end, "secs": t["secs"]})
+        if keep != read_json("timers.json", []):
+            write_json("timers.json", keep)
+    return sorted(out, key=lambda x: x["end"])
+
+
+def add_timer(name: str, dur: timedelta) -> bool:
+    """Start a timer (names may repeat). False if MAX_TIMERS are already on the screen."""
+    with LOCK:
+        if len(active_timers()) >= MAX_TIMERS:
+            return False
+        now = datetime.now()
+        timers = read_json("timers.json", [])
+        timers.append({"id": secrets.token_hex(3), "name": name, "secs": int(dur.total_seconds()),
+                       "start": now.isoformat(timespec="seconds"), "end": (now + dur).isoformat(timespec="seconds")})
+        write_json("timers.json", timers)
+        return True
+
+
+def remove_timer(tid: str) -> None:
+    with LOCK:
+        write_json("timers.json", [t for t in read_json("timers.json", []) if t.get("id") != tid])
+
+
+def restart_timer(tid: str) -> None:
+    with LOCK:
+        timers = [_norm_timer(t) for t in read_json("timers.json", [])]
+        now = datetime.now()
+        for t in timers:
+            if t["id"] == tid:
+                t.update(start=now.isoformat(timespec="seconds"),
+                         end=(now + timedelta(seconds=t["secs"])).isoformat(timespec="seconds"), notified=False)
+        write_json("timers.json", timers)
+
+
+def clear_timers(name: str = "") -> None:
+    with LOCK:
+        write_json("timers.json", [t for t in read_json("timers.json", []) if name and t["name"] != name])
+
+
+DUR_RE = re.compile(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$")
+
+
+def parse_duration(text: str) -> timedelta:
+    if text.isdigit():
+        return timedelta(minutes=int(text))
+    m = DUR_RE.match(text.lower())
+    if not m or not any(m.groups()):
+        raise SystemExit(f"bad duration {text!r}: use e.g. 25m, 1h30m, 90s, or plain minutes")
+    h, mi, s = (int(g or 0) for g in m.groups())
+    return timedelta(hours=h, minutes=mi, seconds=s)
+
+
+# ======================================================================= ntfy
+
+def ntfy_send(cfg: dict, s: dict, title: str, message: str, tags: str = "alarm_clock") -> None:
+    if not s.get("ntfy_topic"):
+        raise RuntimeError("no ntfy topic set")
+    headers = {**UA, "Title": title, "Tags": tags, "Priority": str(cfg["ntfy"].get("priority", 4))}
+    if cfg["ntfy"].get("token"):
+        headers["Authorization"] = f"Bearer {cfg['ntfy']['token']}"
+    r = requests.post(f"{s['ntfy_server']}/{s['ntfy_topic']}", data=message.encode(), headers=headers, timeout=8)
+    r.raise_for_status()
+
+
+def alert(cfg: dict, s: dict, title: str, message: str, tags: str = "alarm_clock") -> None:
+    if s["ntfy"] and s["ntfy_topic"]:
+        try:
+            ntfy_send(cfg, s, title, message, tags)
+        except Exception as e:
+            print(f"{datetime.now():%H:%M:%S} ntfy: {e}", flush=True)
+
+
+# ======================================================================= pomodoro
+
+FOCUS_CHOICES = [15, 20, 25, 30, 45, 50, 60]
+
+
+def pomo_state(cfg: dict) -> dict:
+    st = read_json("pomodoro.json", {})
+    st.setdefault("phase", "idle")          # idle | focus | break
+    st.setdefault("end", None)              # running phase end
+    st.setdefault("paused_left", None)      # seconds left while paused
+    st.setdefault("done", {})               # {date: focus sessions finished}
+    st.setdefault("focus_min", int(cfg["pomodoro"].get("focus_minutes", 25)))
+    st.setdefault("break_min", 0)
+    return st
+
+
+def pomo_tick(cfg: dict, now: datetime) -> str | None:
+    """Advance the phase when it ends. Returns an alert message, or None."""
+    with LOCK:
+        st = pomo_state(cfg)
+        if st["phase"] == "idle" or not st["end"] or datetime.fromisoformat(st["end"]) > now:
+            return None
+        p = cfg["pomodoro"]
+        if st["phase"] == "focus":
+            today = now.strftime("%Y-%m-%d")
+            st["done"][today] = st["done"].get(today, 0) + 1
+            n = st["done"][today]
+            long_every = int(p.get("long_break_every", 4))
+            mins = int(p.get("long_break_minutes", 15)) if n % long_every == 0 else int(p.get("break_minutes", 5))
+            st.update(phase="break", end=(now + timedelta(minutes=mins)).isoformat(timespec="seconds"), break_min=mins)
+            msg = f"Focus session {n} done. Take a {mins} min break."
+        else:
+            st.update(phase="idle", end=None)
+            msg = "Break over. Press the 5-way to start the next focus session."
+        st["done"] = dict(sorted(st["done"].items())[-30:])
+        write_json("pomodoro.json", st)
+        return msg
+
+
+# ======================================================================= habits / tally / world clocks
+
+DEFAULT_HABITS = ["Drink water", "Move 30 min", "Read 20 min", "Stretch", "Meditate", "Lights out by 11"]
+DEFAULT_TALLY = ["Water", "Coffee", "Push-ups", "Snacks"]
+DEFAULT_ZONES = [
+    ["New York", "America/New_York"], ["Los Angeles", "America/Los_Angeles"],
+    ["London", "Europe/London"], ["Berlin", "Europe/Berlin"],
+    ["Tokyo", "Asia/Tokyo"], ["Sydney", "Australia/Sydney"],
+]
+
+
+def habit_items(cfg: dict) -> list[str]:
+    return list(cfg["habits"].get("items", DEFAULT_HABITS))[:8]
+
+
+def tally_items(cfg: dict) -> list[str]:
+    return list(cfg["tally"].get("items", DEFAULT_TALLY))[:4]
+
+
+def zones(cfg: dict) -> list[tuple[str, ZoneInfo]]:
+    out = []
+    for name, tz in cfg["worldclock"].get("zones", DEFAULT_ZONES)[:6]:
+        try:
+            out.append((name, ZoneInfo(tz)))
+        except Exception:
+            continue
+    return out
+
+
+# ======================================================================= message board (ntfy)
+
+def board_topic(s: dict) -> str:
+    if not s.get("board_topic"):
+        s["board_topic"] = new_topic("kdash-board-")
+        save_setting(board_topic=s["board_topic"])
+    return s["board_topic"]
+
+
+def board_poll(cfg: dict, s: dict) -> int:
+    """Fetch new messages posted to the board topic. Returns how many arrived."""
+    topic = board_topic(s)
+    with LOCK:
+        b = read_json("board.json", {"msgs": [], "since": None})
+    r = requests.get(f"{s['ntfy_server']}/{topic}/json", params={"poll": "1", "since": b["since"] or "24h"},
+                     headers=UA, timeout=10)
+    r.raise_for_status()
+    new = []
+    for line in r.text.splitlines():
+        try:
+            m = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if m.get("event") == "message":
+            new.append({"id": m["id"], "time": m.get("time", 0), "title": m.get("title", ""),
+                        "text": m.get("message", "")})
+    if not new:
+        return 0
+    with LOCK:
+        b = read_json("board.json", {"msgs": [], "since": None})
+        seen = {x["id"] for x in b["msgs"]}
+        fresh = [m for m in new if m["id"] not in seen]
+        b["msgs"] = (b["msgs"] + fresh)[-20:]
+        b["since"] = new[-1]["id"]
+        write_json("board.json", b)
+    return len(fresh)
+
+
+def zip_lookup(zipcode: str) -> dict:
+    r = requests.get(f"https://api.zippopotam.us/us/{zipcode}", headers=UA, timeout=10)
+    if r.status_code == 404:
+        raise ValueError(f"ZIP {zipcode} not found")
+    r.raise_for_status()
+    p = r.json()["places"][0]
+    return {"zip": zipcode, "lat": float(p["latitude"]), "lon": float(p["longitude"]),
+            "place": f"{p['place name']}, {p['state abbreviation']}"}

@@ -33,7 +33,12 @@
 - [x] Dark mode: Settings → Theme (Light / Dark / Auto = dark from sunset to sunrise)
 - [x] Timer alerts on the phone via ntfy (Settings → Timer alerts)
 - [x] Paged menus (page buttons flip), choosable timer presets, screen timeout on battery / plugged in
-- [ ] Eventually: show calendar events (an agenda, plus events on the calendar screen)
+- [x] 22 screens, portrait + landscape: clocks (big, analog, word, flip, poster), weather (detail, art, rain 2 h,
+      air & sun), calendar, agenda (ICS), year progress, timers, focus, habits, tally, message board, world
+      clocks, on this day, headlines, homelab
+- [x] Screens menu with Browse (9 thumbnails a page) and a Home-button shortcut; orientation setting
+- [x] Timers: max 4, repeats allowed, Back stops / Keyboard restarts, 5-min DONE, 6–8 presets
+- [ ] Calendar: add the ICS link to config.toml (agenda screen and calendar dots are ready)
 - [ ] Eventually: show tasks from my own open-source Todoist remake (probably `../todontist`), next to the events
 - [ ] Other widgets?
 

@@ -16,7 +16,9 @@ temperature_unit = "fahrenheit"   # or "celsius" (also switchable on the Kindle)
 clock_24h = false
 full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghosting; others are partial
 # Defaults; all changeable on the Kindle (Menu > Settings):
-# timer_presets = [5, 10, 15, 25, 45, 60]
+# timer_presets = [5, 10, 15, 25, 45, 60]   # 6 to 8
+# orientation = "portrait"        # or "land_left" / "land_right" (side the 5-way is on)
+# home_screen = "home"            # the Home button's screen (Menu > Screens, press Home on one)
 # sleep_on_battery_minutes = 10   # 0 = never
 # sleep_plugged_in_minutes = 0
 
@@ -27,6 +29,44 @@ full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghost
 # topic = "kdash-yourtopic"
 # token = "tk_..."                # for a protected topic on your own server
 # priority = 4                    # 1-5 (4 = high: sound + pop-up)
+
+# ---- data for the extra screens (all optional)
+
+[calendar]
+# Agenda screen + dots on the month calendar. Google Calendar: Settings > your calendar >
+# Integrate calendar > "Secret address in iCal format".
+# ics = ["https://calendar.google.com/calendar/ical/.../basic.ics"]
+# days = 14
+
+[homelab]
+# TCP check every minute (no root needed). Default: router :80, Kindle :22, renderer :8080.
+# hosts = [
+#   { name = "Proxmox", host = "192.168.1.10", port = 8006 },
+#   { name = "NAS", host = "192.168.1.20", port = 445 },
+# ]
+
+[news]
+# feeds = ["https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.npr.org/1001/rss.xml"]
+
+[habits]
+# items = ["Drink water", "Move 30 min", "Read 20 min", "Stretch", "Meditate", "Lights out by 11"]   # up to 8
+
+[tally]
+# items = ["Water", "Coffee", "Push-ups", "Snacks"]   # up to 4
+
+[worldclock]
+# zones = [["New York", "America/New_York"], ["London", "Europe/London"], ["Tokyo", "Asia/Tokyo"]]   # up to 6
+
+[pomodoro]
+# focus_minutes = 25
+# break_minutes = 5
+# long_break_minutes = 15
+# long_break_every = 4
+# daily_goal = 8
+
+[board]
+# Message board: post to this ntfy topic from your phone (created automatically if unset).
+# topic = "kdash-board-..."
 
 [server]
 bind = "0.0.0.0"
