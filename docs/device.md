@@ -17,8 +17,29 @@ be a Paperwhite.
 | Framebuffer | 600×800, 8 bpp. `/usr/sbin/eips`, plus `fbink`, `curl`, `jq`, `rsync` in `/mnt/us/usbnet/bin` |
 
 ## Shell access
-- Start sshd after each reboot: home search → `;debugOn` ↵ → `~usbNetwork` ↵ (**once**, it toggles)
-  → `;debugOff` ↵. Use the **Enter** key (↵, reached with down then left on the keyboard), not "Done".
+- **sshd starts automatically at boot** (`/mnt/us/usbnet/auto`, enabled 2026-12-07). With
+  `K3_WIFI_SSHD_ONLY="true"` it only starts dropbear on Wi-Fi and never touches USB, so the Kindle still
+  mounts as a drive.
+- Manual toggle if ever needed: home search → `;debugOn` ↵ → `~usbNetwork` ↵ → `;debugOff` ↵. Use the
+  **Enter** key (↵, reached with down then left on the keyboard), not "Done", which doesn't run the command.
+- "E failed to stop sshd" at boot is harmless. The boot log shows `toggling sshd status` → `stopping sshd`
+  → `failed to stop sshd` → `removing stale sshd pidfile` → `starting sshd`. A stale pidfile on the
+  userstore made the toggle think sshd was already running. The cause was a remote `/sbin/reboot`, which
+  on the K4 does a "soft reboot" that skips the shutdown scripts. **To reboot remotely, use
+  `shutdown -r now`**, not `reboot`.
+- To disable auto-start: rename `usbnet/auto` back to `usbnet/DISABLED_auto`, from the USB drive or over SSH.
+- The device's busybox is v1.7.2 (2015): `grep` has no `-E`, so keep on-device scripts plain POSIX sh.
+- SSH over USB isn't used: the K4's `g_ether` gadget failed to load, and Windows would need a driver
+  for it. Wi-Fi is the transport.
+
+## Display test (2026-12-07)
+`python tools/testcard.py` renders a 600×800 L-mode PNG (~20 KB). Push it and draw it:
+```
+scp -O out/testcard.png root@KINDLE_IP:/mnt/us/
+ssh root@KINDLE_IP '/usr/sbin/eips -c; /usr/sbin/eips -f -g /mnt/us/testcard.png'
+```
+`fbgrab` of the framebuffer matched the source image exactly, including all 16 gray steps.
+`scp` needs `-O` (legacy protocol), because dropbear has no sftp-server.
 - An ssh session's PATH is only `/usr/bin:/bin`, so call `/usr/sbin/eips` and `/mnt/us/usbnet/bin/*`
   with full paths.
 - The IP comes from DHCP (`KINDLE_IP` on 2026-12-07). Reserve it on the router.

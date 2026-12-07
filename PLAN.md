@@ -13,12 +13,12 @@
 - [x] Confirm the "You are Jailbroken" book (2026-12-07; the payload cleaned itself up)
 - [x] Install USBNetwork (K4 build) via native Update Your Kindle (2026-12-07; log: `Done!`)
 - [x] Set up key-based SSH and get a first shell (`root@KINDLE_IP`, 2026-12-07)
-- [ ] Start sshd automatically at boot (`usbnet/auto`) once it's proven stable
+- [x] Start sshd automatically at boot (`usbnet/auto`)
 - [ ] Reserve the Kindle's IP on the router
 - [ ] *(optional)* MKK + KUAL, screensaver hack
 
 ## 2. Display pipeline
-- [ ] Test drawing a static 600×800 PNG with `eips -g`
+- [x] Test drawing a static 600×800 PNG with `eips -g` (tools/testcard.py, verified with fbgrab)
 - [ ] Stop the framework/screensaver from overwriting the screen
 - [ ] Write a fetch → draw → suspend loop with an RTC wake-up timer
 
