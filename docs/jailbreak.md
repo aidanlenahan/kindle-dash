@@ -98,6 +98,20 @@ then (optionally) fix KUAL later over SSH, where the block script can run direct
   sets the K4 IPs and `USE_VOLUMD=true`, and links binaries. Its `SP01` signature is the same kind as
   the MKK package that installed natively without trouble.
 
+### Result (2026-12-07)
+The native **Update Your Kindle worked** for `Update_usbnetwork_0.57.N_k4_install.bin`. No MRPI was needed.
+`/mnt/us/usbnet/usbnetwork_install.log`:
+```
+usbnetwork v0.57.N, Mon Dec  7 05:10:02 UTC 2026
+Binary /sbin/blkid already exists, skipping...
+S/N 90231702315603SP => NIC 230330
+mac is valid
+kdb keyfile looks ok
+Done!
+```
+Config: `HOST_IP=192.168.15.201`, `KINDLE_IP=192.168.15.244`, `USE_VOLUMD="true"`, `K3_WIFI="false"`,
+`USE_OPENSSH="false"` (dropbear). A `usbnet` KUAL extension was also dropped into `extensions/`.
+
 ## After the jailbreak
 - Install USBNetwork: copy the K4 `Update_*_install.bin` to the root, then
   **Menu → Settings → Menu → Update Your Kindle**. Then follow its `README_FIRST.txt`.

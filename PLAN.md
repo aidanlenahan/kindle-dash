@@ -11,7 +11,8 @@
 - [x] Download `kindle-k4-jailbreak-1.8.N` and check its MD5
 - [x] Copy `data.tar.gz`, `ENABLE_DIAGS`, `diagnostic_logs/` to E:\, then restart into diags → R) Reboot
 - [x] Confirm the "You are Jailbroken" book (2026-12-07; the payload cleaned itself up)
-- [ ] Install USBNetwork (K4 build) and set up key-based SSH
+- [x] Install USBNetwork (K4 build) via native Update Your Kindle (2026-12-07; log: `Done!`)
+- [ ] Set up key-based SSH and get a first shell
 - [ ] *(optional)* MKK + KUAL, screensaver hack
 
 ## 2. Display pipeline
