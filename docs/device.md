@@ -9,9 +9,9 @@ be a Paperwhite.
 | Generation | Kindle 4 (2011/2012), non-touch, 6" e-ink |
 | Serial prefix | `9023` (maps to Kindle 4 on MobileRead's serial table) |
 | USB ID | `1949:0004` (Amazon, mass storage) |
-| Firmware | ? (expected 4.1.x; read it from Settings → Device Info) |
+| Firmware | **4.1.3 (2692310002)** |
 | Resolution | 600×800, 16 grays |
-| Jailbroken | no |
+| Jailbroken | **yes**: K4 jailbreak 1.8.N, 2026-12-07 |
 
 The K4 jailbreak doesn't depend on the firmware version, so the original research notes apply.
 

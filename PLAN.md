@@ -1,17 +1,18 @@
 ﻿# Plan
 
-## 0. Identify the device ⬅ current
+## 0. Identify the device ✅
 - [x] Get the Kindle to enumerate on the PC (new data cable works: `1949:0004`)
 - [x] Identify model: Kindle 4 NoTouch, D01100 (serial prefix `9023`)
 - [x] Clear the passcode (factory reset with `resetmykindle`)
 - [x] Confirm the storage mounts over USB (E:, FAT32, 1.46 GB)
-- [ ] Record the firmware version (Settings → Device Info). The K4 jailbreak works on any firmware,
-      so this is just for the record.
+- [x] Record the firmware version: 4.1.3 (2692310002)
 
-## 1. Jailbreak
-- [ ] Kindle 4 NT jailbreak from MobileRead's Kindle Developer's Corner (firmware-independent)
-- [ ] Install KUAL and MRPI
-- [ ] Install USBNetwork or an SSH server, and set up key-based SSH
+## 1. Jailbreak ⬅ current (see [docs/jailbreak.md](docs/jailbreak.md))
+- [x] Download `kindle-k4-jailbreak-1.8.N` and check its MD5
+- [x] Copy `data.tar.gz`, `ENABLE_DIAGS`, `diagnostic_logs/` to E:\, then restart into diags → R) Reboot
+- [x] Confirm the "You are Jailbroken" book (2026-12-07; the payload cleaned itself up)
+- [ ] Install USBNetwork (K4 build) and set up key-based SSH
+- [ ] *(optional)* MKK + KUAL, screensaver hack
 
 ## 2. Display pipeline
 - [ ] Test drawing a static 600×800 PNG with `eips -g`
