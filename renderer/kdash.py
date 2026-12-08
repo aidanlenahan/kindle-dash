@@ -63,8 +63,9 @@ REMAP = {"land_left": {"up": "right", "right": "down", "down": "left", "left": "
          "land_right": {"up": "left", "left": "down", "down": "right", "right": "up"}}
 
 # Page buttons, as keys.sh names them by where they sit with the Kindle upright (u/l = upper/lower,
-# l/r = left/right side). Portrait: upper = back, lower = forward. Landscape: the reverse (upper = forward,
-# lower = back), which matches where the buttons end up once the Kindle is turned.
+# l/r = left/right side). Portrait and landscape with the 5-way on the right: upper = back, lower = forward.
+# Landscape with the 5-way on the left: the reverse (upper = forward, lower = back), to match where the
+# buttons end up once the Kindle is turned that way.
 PAGE_KEYS = {"pg_ul": ("pgback", "pgfwd"), "pg_ur": ("pgback", "pgfwd"),
              "pg_ll": ("pgfwd", "pgback"), "pg_lr": ("pgfwd", "pgback")}
 
@@ -529,7 +530,7 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
     s = settings(cfg)
     action, refresh = None, "partial"
     if key in PAGE_KEYS:
-        key = PAGE_KEYS[key][s["orientation"] != "portrait"]
+        key = PAGE_KEYS[key][s["orientation"] == "land_left"]
     key = REMAP.get(s["orientation"], {}).get(key, key)
 
     ui["last_key"] = datetime.now().isoformat(timespec="seconds")
