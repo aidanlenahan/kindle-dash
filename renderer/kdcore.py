@@ -6,6 +6,7 @@ a read-modify-write could race (key presses run in HTTP threads, watchers in the
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import math
 import os
@@ -19,6 +20,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -364,14 +366,104 @@ def get_news(cfg: dict) -> list[dict]:
                             when = parsedate_to_datetime(pd).astimezone().replace(tzinfo=None).isoformat()
                         except (TypeError, ValueError):
                             pass
-                    out.append({"title": (it.findtext("title") or "").strip(), "source": src, "when": when})
+                    img = None
+                    for ch in it:
+                        if ch.tag.endswith("}thumbnail") or (ch.tag.endswith("}content") and ch.attrib.get("url")):
+                            img = ch.attrib.get("url")
+                            break
+                    enc = it.findtext("{http://purl.org/rss/1.0/modules/content/}encoded") or ""
+                    if not img and enc:
+                        m = re.search(r'<img[^>]+src="([^"]+)"', enc)
+                        img = m.group(1) if m else None
+                    if img and "ichef.bbci.co.uk" in img:
+                        img = img.replace("/240/", "/480/")          # BBC serves bigger copies at the same path
+                    out.append({"title": (it.findtext("title") or "").strip(), "source": src, "when": when,
+                                "summary": html_text(it.findtext("description") or ""),
+                                "link": (it.findtext("link") or "").strip(), "image": img})
             except Exception:
                 continue
         if not out:
             raise RuntimeError("no feeds reachable")
         out.sort(key=lambda x: x["when"] or "", reverse=True)
-        return out[:40]
-    return cached("news", feeds, 1200, fetch)
+        return out[:60]
+    return cached("news", [feeds, 2], 1200, fetch)
+
+
+def html_text(s: str) -> str:
+    """Plain text from an HTML snippet."""
+    import html
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s)).split())
+
+
+class _Paras(HTMLParser):
+    """Collects the text of <p> elements, skipping captions, asides, scripts and page furniture."""
+    SKIP = {"script", "style", "noscript", "figure", "figcaption", "aside", "nav", "footer", "header", "form"}
+
+    def __init__(self):
+        super().__init__()
+        self.skip = self.inp = 0
+        self.cur: list[str] = []
+        self.paras: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        elif tag == "p":
+            self.inp, self.cur = 1, []
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP and self.skip:
+            self.skip -= 1
+        elif tag == "p" and self.inp:
+            self.inp = 0
+            text = " ".join("".join(self.cur).split())
+            if len(text) > 50 and text not in self.paras:
+                self.paras.append(text)
+
+    def handle_data(self, data):
+        if self.inp and not self.skip:
+            self.cur.append(data)
+
+
+def get_article(url: str) -> list[str]:
+    """The story's paragraphs (reader-mode style), cached for 6 h; [] if the page can't be read."""
+    if not url:
+        return []
+    key = hashlib.sha1(url.encode()).hexdigest()[:12]
+
+    def fetch():
+        r = requests.get(url, headers=UA, timeout=12)
+        r.raise_for_status()
+        p = _Paras()
+        p.feed(r.text)
+        old = sorted(STATE.glob("cache_article_*.json"), key=lambda f: f.stat().st_mtime)
+        for f in old[:-30]:
+            f.unlink(missing_ok=True)
+        # drop furniture, and short unpunctuated lines (links to related stories, headings)
+        keep = [x for x in p.paras if not BOILERPLATE.search(x)
+                and not (len(x) < 140 and not re.search(r"[.!?:][\"'”’)]*$", x))]
+        return keep[:60]
+    return cached(f"article_{key}", [url, 4], 6 * 3600, fetch)
+
+
+# lines that are page furniture, not the story
+BOILERPLATE = re.compile(r"does not offer or accept money|sponsor message|newsletter|sign up|subscribe|"
+                         r"follow (us|bbc|npr)|all rights reserved|©|copyright|cookies|javascript|"
+                         r"read more about our approach|this video can not be played|availability of transcripts|for more news from", re.I)
+
+
+def web_image(url: str):
+    """A picture from the web as grayscale, cached on disk (newest 30 kept)."""
+    d = STATE / "img"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / (hashlib.sha1(url.encode()).hexdigest()[:16] + ".img")
+    if not f.exists():
+        r = requests.get(url, headers=UA, timeout=10)
+        r.raise_for_status()
+        f.write_bytes(r.content)
+        for o in sorted(d.glob("*.img"), key=lambda p: p.stat().st_mtime)[:-30]:
+            o.unlink(missing_ok=True)
+    return Image.open(io.BytesIO(f.read_bytes())).convert("L")
 
 
 # ---- calendar (ICS)

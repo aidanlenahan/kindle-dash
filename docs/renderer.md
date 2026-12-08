@@ -70,7 +70,7 @@ kbd 29, up 103, down 108, left 105, right 106, press 194.
 | 18 | Message board | notes posted from your phone to an ntfy topic (shown on the screen); up/down browse, press deletes | ntfy |
 | 19 | World clocks | 6 analog faces (dark at night), offset, today/tomorrow | `[worldclock]` |
 | 20 | On this day | Wikipedia's featured article and today's historical events | Wikipedia (no key) |
-| 21 | Headlines | latest headlines from RSS feeds | `[news]` feeds (BBC World, NPR default) |
+| 21 | Headlines | up to 60 headlines, 8 a page in portrait; up/down scrolls (a bar shows where you are), landscape shows the selected story's photo and summary on the right. Press opens the story: title, photo and the article text (fetched reader-style, page furniture filtered out, cached 6 h), up/down pages, left/right other stories, Back returns | `[news]` feeds (BBC World, NPR default) |
 | 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
 | 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown; redrawn when the track, play state, shuffle, repeat or volume changes, and every 30 s while playing so the progress bar moves. Shows shuffle / repeat / volume | `[spotify]` + `kdash spotify-auth` |
 | 24 | Stocks | up to 8 tickers: price, day change, intraday sparkline (dotted = previous close). Up/down picks one (in two columns, left/right move across; past the edge they switch screens), press opens its chart: 1D/5D/1M/6M/1Y/5Y (left/right), day and 52-week range, volume; up/down moves to the next stock, Back returns | Yahoo Finance chart endpoint, no key; may be delayed |

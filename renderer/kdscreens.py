@@ -15,10 +15,10 @@ from datetime import date, datetime, timedelta
 from PIL import Image, ImageDraw, ImageOps
 
 from kdcore import (DONE_KEEP_MIN, FOCUS_CHOICES, MAX_TIMERS, STOCK_RANGES, WMO, LOCK, active_timers, add_timer,
-                    board_topic, clear_timers, get_stock, get_stocks, market_open, clock_text, fit, fmt_left, font, get_agenda, get_air, get_homelab, get_news,
+                    board_topic, clear_timers, get_stock, get_stocks, market_open, clock_text, fit, fmt_left, font, get_agenda, get_air, get_article, get_homelab, get_news,
                     get_spotify, get_wiki, habit_items, hour_label, is_dark, moon_phase, pomo_state, read_json,
                     remove_timer, restart_timer, safe, short_time, spotify_art, spotify_control, spotify_ready,
-                    sun_elevation, sun_times, tally_items, wrap, write_json, zones)
+                    sun_elevation, sun_times, tally_items, web_image, wrap, write_json, zones)
 
 M = 36  # side margin
 
@@ -1391,38 +1391,215 @@ def screen_onthisday(c: Ctx) -> None:
 
 # ======================================================================= 21. news
 
+def _ago(c: Ctx, when: str | None) -> str:
+    if not when:
+        return ""
+    m = (c.now - datetime.fromisoformat(when)).total_seconds() / 60
+    if m < 1:
+        return "just now"
+    if m < 60:
+        return f"{int(m)} min ago"
+    if m < 1440:
+        return f"{int(m // 60)} h ago"
+    return f"{int(m // 1440)} d ago"
+
+
+def _src(it: dict) -> str:
+    return it["source"].replace("NPR Topics: News", "NPR").replace("BBC News", "BBC")
+
+
+NEWS_TOP = 76
+NEWS_META, NEWS_LH, NEWS_PAD = 19, 25, 9     # list item: source line, title line height, gap
+
+
+def _news_pages(c: Ctx, items: list[dict], x0: float, x1: float, f) -> list[tuple[int, int]]:
+    """Greedy pages of the list: [(first, last+1), ...] that fit between NEWS_TOP and the hint line."""
+    pages, i, bottom = [], 0, c.H - 92
+    while i < len(items):
+        y, j = NEWS_TOP, i
+        while j < len(items):
+            h = NEWS_META + NEWS_LH * len(wrap(c.d, items[j]["title"], f, x1 - x0 - 24, 2)) + NEWS_PAD
+            if y + h > bottom and j > i:
+                break
+            y += h
+            j += 1
+        pages.append((i, j))
+        i = j
+    return pages
+
+
 def screen_news(c: Ctx) -> None:
     W, H, d = c.W, c.H, c.d
     items, err = safe(get_news, c.cfg)
-    title(c, "Headlines", "")
+    st = c.ui.get("news") or {}
     if not items:
+        title(c, "Headlines")
         tx(c, (M, 120), f"News unavailable: {err}", "regular", 22, 60, maxw=W - 2 * M)
         return
-    cols = [(M, W / 2 - 16), (W / 2 + 16, W - M)] if c.land else [(M, W - M)]
-    ci, (x0, x1) = 0, cols[0]
-    y = 96
-    f = font("serifb", 24)
-    for it in items:
-        lines = wrap(d, it["title"], f, x1 - x0, 3)
-        need = 22 + 30 * len(lines) + 16
-        if y + need > H - 56:
-            ci += 1
-            if ci >= len(cols):
-                break
-            x0, x1 = cols[ci]
-            y = 96
-            lines = wrap(d, it["title"], f, x1 - x0, 3)
-        when = ""
-        if it.get("when"):
-            ago = (c.now - datetime.fromisoformat(it["when"])).total_seconds() / 60
-            when = f"  ·  {int(ago)} min ago" if ago < 60 else f"  ·  {int(ago // 60)} h ago" if ago < 1440 else ""
-        tx(c, (x0, y), it["source"].upper() + when, "bold", 14, 100, maxw=x1 - x0)
-        y += 30
-        for line in lines:
-            d.text((x0, y), line, font=f, fill=0, anchor="ls")
-            y += 30
-        d.line([x0, y - 12, x1, y - 12], fill=210, width=1)
+    sel = min(st.get("sel", 0), len(items) - 1)
+    if st.get("open"):
+        _news_article(c, items, sel, st)
+        return
+    x0, x1 = M, (W * 0.58 if c.land else W - M)
+    f = font("serifb", 20)
+    pages = _news_pages(c, items, x0, x1, f)
+    pi = next(k for k, (a, b) in enumerate(pages) if a <= sel < b)
+    a, b = pages[pi]
+    title(c, "Headlines", f"{sel + 1} of {len(items)}")
+    y = NEWS_TOP
+    for i in range(a, b):
+        it = items[i]
+        lines = wrap(d, it["title"], f, x1 - x0 - 24, 2)
+        h = NEWS_META + NEWS_LH * len(lines) + NEWS_PAD
+        if i == sel:
+            d.rounded_rectangle([x0 - 10, y + 2, x1 + 4, y + h - 4], radius=8, outline=0, width=3)
+            d.rectangle([x0 - 10, y + 2, x0 - 4, y + h - 4], fill=0)
+        meta = _src(it).upper() + (f"  ·  {_ago(c, it.get('when'))}" if it.get("when") else "")
+        tx(c, (x0 + 4, y + NEWS_META), meta, "bold", 12, 100, maxw=x1 - x0 - 24)
+        for k, line in enumerate(lines):
+            d.text((x0 + 4, y + NEWS_META + NEWS_LH * (k + 1) - 2), line, font=f, fill=0, anchor="ls")
+        if i < b - 1 and i != sel and i + 1 != sel:
+            d.line([x0 + 4, y + h - 1, x1 - 8, y + h - 1], fill=220, width=1)
+        y += h
+    # scroll bar: where this page sits in the whole list
+    sx, sy0, sy1 = x1 + 14, NEWS_TOP + 4, H - 100
+    d.line([sx, sy0, sx, sy1], fill=200, width=2)
+    n = len(items)
+    d.rounded_rectangle([sx - 4, sy0 + (sy1 - sy0) * a / n, sx + 4, sy0 + (sy1 - sy0) * b / n], radius=4, fill=0)
+    if c.land:                                   # the selected story's summary on the right
+        it = items[sel]
+        rx0, rx1 = x1 + 40, W - M
+        y = NEWS_TOP + 22
+        tx(c, (rx0, y), _src(it).upper(), "bold", 14, 100, maxw=rx1 - rx0)
         y += 14
+        img, _ = safe(web_image, it["image"]) if it.get("image") else (None, None)
+        if img is not None:
+            ih = int((rx1 - rx0) * 9 / 16)
+            pic = ImageOps.fit(img, (int(rx1 - rx0), ih), Image.LANCZOS)
+            pic = ImageOps.autocontrast(pic, cutoff=1).convert("RGB").quantize(
+                palette=GRAYS16, dither=Image.Dither.FLOYDSTEINBERG).convert("L")
+            if is_dark(c.s, c.wx, c.now):
+                pic = ImageOps.invert(pic)
+            d._image.paste(pic, (int(rx0), int(y)))
+            y += ih + 30
+        else:
+            y += 22
+        fs = font("serif", 19)
+        room = int((H - 110 - y) // 26)
+        for line in wrap(d, it.get("summary") or "No summary in the feed.", fs, rx1 - rx0, max(1, room)):
+            d.text((rx0, y), line, font=fs, fill=40, anchor="ls")
+            y += 26
+    tx(c, (W // 2, H - 60), "up/down: scroll  ·  press: read the story  ·  page " + f"{pi + 1} of {len(pages)}",
+       "regular", 15, 110, "ms", maxw=W - 2 * M)
+
+
+def _article_blocks(c: Ctx, it: dict, width: float) -> list[tuple]:
+    """The story as a flow of blocks: ("meta", text), ("title", line), ("img", image), ("text", line), ("gap",)."""
+    d = c.d
+    blocks: list[tuple] = [("meta", _src(it).upper() + (f"  ·  {_ago(c, it.get('when'))}" if it.get("when") else ""))]
+    for line in wrap(d, it["title"], font("serifb", 32), width, 5):
+        blocks.append(("title", line))
+    blocks.append(("gap",))
+    if it.get("image"):
+        img, _ = safe(web_image, it["image"])
+        if img is not None:
+            blocks.append(("img", img))
+    paras, _ = safe(get_article, it.get("link"))
+    if not paras:
+        paras = [it.get("summary") or "No text available for this story."]
+        if it.get("link"):
+            paras.append("(Couldn't load the full story.)")
+    f = font("serif", 22)
+    for p in paras:
+        for line in wrap(d, p, f, width):
+            blocks.append(("text", line))
+        blocks.append(("gap",))
+    return blocks
+
+
+BLOCK_H = {"meta": 30, "title": 40, "text": 31, "gap": 14}
+
+
+def _news_article(c: Ctx, items: list[dict], sel: int, st: dict) -> None:
+    W, H, d = c.W, c.H, c.d
+    it = items[sel]
+    width = W - 2 * M
+    img_h = int(width * 9 / 16 * (0.62 if c.land else 1))
+    blocks = _article_blocks(c, it, width)
+    top, bottom = 40, H - 92
+    pages, cur, y = [], [], top
+    for b in blocks:
+        h = img_h + 18 if b[0] == "img" else BLOCK_H[b[0]]
+        if y + h > bottom and cur:
+            pages.append(cur)
+            cur, y = [], top
+            if b[0] == "gap":
+                continue
+        cur.append(b)
+        y += h
+    if cur:
+        pages.append(cur)
+    pg = max(0, min(st.get("apage", 0), len(pages) - 1))
+    st["apages"] = len(pages)                     # lets the key handler stop at the last page
+    y = top
+    for b in pages[pg]:
+        kind = b[0]
+        if kind == "meta":
+            tx(c, (M, y + 20), b[1], "bold", 15, 100, maxw=width)
+            y += BLOCK_H["meta"]
+        elif kind == "title":
+            d.text((M, y + 32), b[1], font=font("serifb", 32), fill=0, anchor="ls")
+            y += BLOCK_H["title"]
+        elif kind == "img":
+            iw = int(img_h * 16 / 9)
+            pic = ImageOps.fit(b[1], (iw, img_h), Image.LANCZOS)
+            pic = ImageOps.autocontrast(pic, cutoff=1).convert("RGB").quantize(
+                palette=GRAYS16, dither=Image.Dither.FLOYDSTEINBERG).convert("L")
+            if is_dark(c.s, c.wx, c.now):
+                pic = ImageOps.invert(pic)
+            d._image.paste(pic, (int(M), int(y)))
+            y += img_h + 18
+        elif kind == "text":
+            d.text((M, y + 23), b[1], font=font("serif", 22), fill=0, anchor="ls")
+            y += BLOCK_H["text"]
+        else:
+            y += BLOCK_H["gap"]
+    if len(pages) > 1:                             # page progress along the right edge
+        sx, sy0, sy1 = W - 14, top + 6, bottom
+        d.line([sx, sy0, sx, sy1], fill=200, width=2)
+        d.rounded_rectangle([sx - 4, sy0 + (sy1 - sy0) * pg / len(pages),
+                             sx + 4, sy0 + (sy1 - sy0) * (pg + 1) / len(pages)], radius=4, fill=0)
+    tx(c, (W // 2, H - 60), f"page {pg + 1} of {len(pages)}  ·  up/down: page  ·  left/right: other stories  ·  Back: list",
+       "regular", 15, 110, "ms", maxw=W - 2 * M)
+
+
+def keys_news(key, ui, s, cfg) -> bool:
+    items, _ = safe(get_news, cfg)
+    n = len(items or [])
+    st = ui.setdefault("news", {"sel": 0, "open": False, "apage": 0})
+    if not n:
+        return False
+    st["sel"] = min(st.get("sel", 0), n - 1)
+    if st.get("open"):
+        if key in ("up", "down"):
+            st["apage"] = max(0, min(st.get("apage", 0) + (1 if key == "down" else -1), st.get("apages", 99) - 1))
+        elif key in ("left", "right"):
+            st["sel"] = (st["sel"] + (1 if key == "right" else -1)) % n
+            st["apage"] = 0
+        elif key in ("back", "select"):
+            st["open"] = False
+        else:
+            st["open"] = False
+            return False
+        return True
+    if key in ("up", "down"):
+        st["sel"] = max(0, min(n - 1, st["sel"] + (1 if key == "down" else -1)))
+    elif key == "select":
+        st.update(open=True, apage=0)
+    else:
+        return False
+    return True
+
 
 
 # ======================================================================= 22. homelab
@@ -1901,7 +2078,7 @@ SCREENS = [
     ("board", "Message board", screen_board, keys_board),
     ("world", "World clocks", screen_world, None),
     ("onthisday", "On this day", screen_onthisday, None),
-    ("news", "Headlines", screen_news, None),
+    ("news", "Headlines", screen_news, keys_news),
     ("homelab", "Homelab", screen_homelab, None),
     ("spotify", "Now playing", screen_spotify, keys_spotify),
     ("stocks", "Stocks", screen_stocks, keys_stocks),
