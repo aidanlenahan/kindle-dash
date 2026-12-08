@@ -96,7 +96,7 @@ panel; the page buttons flip pages and the 5-way also scrolls across them.
 
 **Screens ▸** (Browse screens, then every screen; ★ marks the Home button's screen; the hint at the bottom
 says *Press Home on your favorite screen to make it the Home button*) · Start a timer ▸ · Settings ▸ ·
-Refresh screen · **Use as a Kindle ▸** (asks "Switch to the Kindle UI?", No / Yes; Yes restores the normal
+Refresh screen · Sleep now (the sleep screen until any button, even with the idle timeouts off) · **Use as a Kindle ▸** (asks "Switch to the Kindle UI?", No / Yes; Yes restores the normal
 UI) · Restart Kindle ▸ (confirm) · Close menu.
 
 **Preview:** the Screens menu shows the selected screen on the right in landscape, and in the lower half in

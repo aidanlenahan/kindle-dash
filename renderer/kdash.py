@@ -124,6 +124,7 @@ def menu_tree(s: dict) -> dict:
                  "hint": f"Pick {PRESET_MIN} to {PRESET_MAX}  ·  press to show or hide on the Timers screen"}
                 for m in PRESET_CHOICES[i:i + 7]]} for i in range(0, len(PRESET_CHOICES), 7)] + stock_pages(s)}},
             {"label": "Refresh screen", "act": ("refresh", None)},
+            {"label": "Sleep now", "act": ("sleepnow", None), "hint": "Sleep screen until a button is pressed"},
             {"label": "Use as a Kindle", "id": "tokindle", "sub": {"title": "Switch to the Kindle UI?", "items": [
                 {"label": "No, stay on the dashboard", "act": ("close", None)},
                 {"label": "Yes, use as a Kindle", "act": ("kindle", None),
@@ -814,6 +815,8 @@ def menu_action(act, ui, s, cfg, m) -> tuple[str, str | None]:
         ui["mode"], action = "kindle", "kindle"
     elif kind == "reboot":
         action = "reboot"
+    elif kind == "sleepnow":                 # stays asleep even with the idle timeout set to never
+        ui.update(asleep=True, sleep_now=True, edit=None, browse=None)
     if close:
         ui["menu"] = None
         refresh = "full"
@@ -1004,12 +1007,12 @@ def minute_loop(cfg: dict) -> None:
             idle = (now - datetime.fromisoformat(ui["last_key"])).total_seconds()
             mode = "full" if full else "partial"
             if ui["mode"] == "dash" and ui["asleep"]:
-                if timeout:
+                if timeout or ui.get("sleep_now"):
                     mode = "ensure"
                 else:
                     ui["asleep"], mode = False, "full"
             elif ui["mode"] == "dash" and timeout and idle >= timeout * 60:
-                ui.update(asleep=True, menu=None, edit=None, browse=None)
+                ui.update(asleep=True, sleep_now=False, menu=None, edit=None, browse=None)
                 mode = "full"
             write_json("ui.json", ui)
         try:
