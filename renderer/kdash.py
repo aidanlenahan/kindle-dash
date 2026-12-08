@@ -63,10 +63,10 @@ REMAP = {"land_left": {"up": "right", "right": "down", "down": "left", "left": "
          "land_right": {"up": "left", "left": "down", "down": "right", "right": "up"}}
 
 # Page buttons, as keys.sh names them by where they sit with the Kindle upright (u/l = upper/lower,
-# l/r = left/right side). Portrait: upper = back, lower = forward. Landscape: the buttons end up on the
-# top and bottom edges, so they go by side instead: left side = forward, right side = back.
-PAGE_KEYS = {"pg_ul": ("pgback", "pgfwd"), "pg_ll": ("pgfwd", "pgfwd"),
-             "pg_ur": ("pgback", "pgback"), "pg_lr": ("pgfwd", "pgback")}
+# l/r = left/right side). Portrait: upper = back, lower = forward. Landscape: the reverse (upper = forward,
+# lower = back), which matches where the buttons end up once the Kindle is turned.
+PAGE_KEYS = {"pg_ul": ("pgback", "pgfwd"), "pg_ur": ("pgback", "pgfwd"),
+             "pg_ll": ("pgfwd", "pgback"), "pg_lr": ("pgfwd", "pgback")}
 
 
 def dims(s: dict) -> tuple[int, int]:

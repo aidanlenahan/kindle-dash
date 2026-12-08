@@ -30,7 +30,7 @@ Kindle 4 (KINDLE_IP)                            kindle-renderer (RENDERER_IP)
 ## Buttons
 | Button | Screens | Menu | Screen browser | ZIP editor |
 |---|---|---|---|---|
-| Page buttons (portrait: upper = back, lower = forward; landscape: left side = forward, right side = back) | previous / next screen | previous / next menu page | previous / next page of 9 | – |
+| Page buttons (portrait: upper = back, lower = forward; landscape: the reverse) | previous / next screen | previous / next menu page | previous / next page of 9 | – |
 | 5-way left / right | previous / next screen (unless the screen uses them) | back / enter | move | move cursor |
 | 5-way up / down | used by interactive screens | move selection | move | change digit |
 | 5-way press | used by interactive screens | select | open the screen | save, looks up the ZIP |

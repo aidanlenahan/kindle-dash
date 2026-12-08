@@ -26,7 +26,7 @@ log() { echo "$(date '+%H:%M:%S') $*"; }
 keyname() {
     case "$1" in
         # Page buttons by position with the Kindle upright; the renderer picks the direction
-        # (portrait: upper = back, lower = forward; landscape: left side = forward, right = back).
+        # (portrait: upper = back, lower = forward; landscape: the reverse).
         193) echo pg_ul ;;   # upper left
         109) echo pg_ur ;;   # upper right
         104) echo pg_ll ;;   # lower left
