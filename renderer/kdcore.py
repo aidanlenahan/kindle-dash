@@ -51,6 +51,15 @@ PRESETS = [5, 10, 15, 25, 45, 60]            # default timer presets (minutes)
 PRESET_CHOICES = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120]
 PRESET_MIN, PRESET_MAX = 6, 8                # the Timers grid has 9 slots: presets + Clear all
 MAX_TIMERS = 4
+STOCKS = ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "BTC-USD"]   # default watchlist
+STOCK_MAX = 8
+STOCK_CHOICES = [("SPY", "S&P 500 ETF"), ("QQQ", "Nasdaq 100 ETF"), ("DIA", "Dow Jones ETF"), ("IWM", "Russell 2000 ETF"),
+                 ("VTI", "Total US market ETF"), ("^GSPC", "S&P 500 index"), ("^IXIC", "Nasdaq Composite"),
+                 ("AAPL", "Apple"), ("MSFT", "Microsoft"), ("NVDA", "Nvidia"), ("GOOGL", "Alphabet"),
+                 ("AMZN", "Amazon"), ("META", "Meta"), ("TSLA", "Tesla"), ("AVGO", "Broadcom"), ("AMD", "AMD"),
+                 ("NFLX", "Netflix"), ("COST", "Costco"), ("JPM", "JPMorgan Chase"), ("V", "Visa"),
+                 ("BRK-B", "Berkshire Hathaway"), ("DIS", "Disney"), ("BTC-USD", "Bitcoin"), ("ETH-USD", "Ether"),
+                 ("GC=F", "Gold futures"), ("EURUSD=X", "Euro / dollar")]
 DONE_KEEP_MIN = 5                            # a finished timer stays on screen this long
 SLEEP_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]  # screen timeout in minutes; 0 = never
 THEMES = ["light", "dark", "auto"]
@@ -66,7 +75,7 @@ def load_config() -> dict:
     path = HOME / "config.toml"
     cfg = tomllib.loads(path.read_text()) if path.exists() else {}
     for k in ("kindle", "weather", "display", "server", "ntfy", "calendar", "homelab", "news",
-              "habits", "tally", "worldclock", "pomodoro", "board", "spotify"):
+              "habits", "tally", "worldclock", "pomodoro", "board", "spotify", "stocks"):
         cfg.setdefault(k, {})
     return cfg
 
@@ -103,6 +112,7 @@ def settings(cfg: dict) -> dict:
         "ntfy_topic": n.get("topic", ""),
         "board_topic": cfg["board"].get("topic", ""),
         "presets": list(d.get("timer_presets", PRESETS)),
+        "stocks": [str(x).upper() for x in cfg["stocks"].get("symbols", STOCKS)],
         "sleep_battery": int(d.get("sleep_on_battery_minutes", 10)),
         "sleep_plugged": int(d.get("sleep_plugged_in_minutes", 0)),
     }
@@ -116,6 +126,7 @@ def settings(cfg: dict) -> dict:
         if m not in p:
             p.append(m)
     s["presets"] = sorted(p)
+    s["stocks"] = list(dict.fromkeys(str(x).upper() for x in s["stocks"]))[:STOCK_MAX]
     if s["orientation"] not in ORIENTATIONS:
         s["orientation"] = "portrait"
     return s
@@ -505,6 +516,64 @@ def get_agenda(cfg: dict, now: datetime) -> list[dict] | None:
             evs += parse_ics(r.text, lo, hi)
         return sorted(evs, key=lambda x: x["start"])
     return cached("agenda", [urls, lo.isoformat()], 900, fetch)
+
+
+# ---- stocks (Yahoo Finance chart endpoint: no key; quotes may be delayed)
+
+STOCK_RANGES = [("1d", "5m", "1 day"), ("5d", "30m", "5 days"), ("1mo", "1d", "1 month"),
+                ("6mo", "1d", "6 months"), ("1y", "1d", "1 year"), ("5y", "1wk", "5 years")]
+STOCK_TTL = {"1d": 300, "5d": 900}          # seconds a chart stays fresh (longer ranges: an hour)
+
+
+def _stock_fetch(sym: str, rng: str, interval: str) -> dict:
+    r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}", headers=UA, timeout=10,
+                     params={"range": rng, "interval": interval, "includePrePost": "false"})
+    if r.status_code == 404:
+        raise LookupError(f"{sym}: no such ticker")
+    r.raise_for_status()
+    res = (r.json().get("chart") or {}).get("result") or []
+    if not res:
+        raise LookupError(f"{sym}: no data")
+    j = res[0]
+    m = j["meta"]
+    closes = ((j.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    pts = [(t, v) for t, v in zip(j.get("timestamp") or [], closes) if v is not None]
+    price = m.get("regularMarketPrice") or (pts[-1][1] if pts else None)
+    if price is None:
+        raise LookupError(f"{sym}: no price")
+    prev = m.get("chartPreviousClose") if rng != "1d" else (m.get("previousClose") or m.get("chartPreviousClose"))
+    period = (m.get("currentTradingPeriod") or {}).get("regular") or {}
+    return {"symbol": m.get("symbol", sym).upper(), "name": m.get("shortName") or m.get("longName") or sym,
+            "price": price, "prev": prev, "currency": m.get("currency", "USD"),
+            "type": m.get("instrumentType", ""), "exchange": m.get("fullExchangeName") or m.get("exchangeName", ""),
+            "time": m.get("regularMarketTime"), "open_start": period.get("start"), "open_end": period.get("end"),
+            "day_high": m.get("regularMarketDayHigh"), "day_low": m.get("regularMarketDayLow"),
+            "high52": m.get("fiftyTwoWeekHigh"), "low52": m.get("fiftyTwoWeekLow"),
+            "volume": m.get("regularMarketVolume"), "points": pts, "range": rng}
+
+
+def get_stock(sym: str, rng: str = "1d") -> dict:
+    interval = dict((r, i) for r, i, _ in STOCK_RANGES).get(rng, "5m")
+    return cached(f"stock_{sym.replace('^', '_').replace('=', '_')}_{rng}", [sym, rng], STOCK_TTL.get(rng, 3600),
+                  lambda: _stock_fetch(sym, rng, interval))
+
+
+def get_stocks(syms: list[str]) -> list[dict]:
+    """Day quotes for the watchlist, in order; a failed ticker comes back as {"symbol", "error"}."""
+    def one(sym):
+        try:
+            return get_stock(sym, "1d")
+        except Exception as e:
+            return {"symbol": sym, "error": str(e)[:60]}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return list(ex.map(one, syms))
+
+
+def market_open(q: dict) -> bool:
+    if q.get("type") == "CRYPTOCURRENCY":
+        return True
+    t = time.time()
+    return bool(q.get("open_start") and q.get("open_end") and q["open_start"] <= t < q["open_end"])
 
 
 # ---- spotify (now playing)

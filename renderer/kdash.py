@@ -35,10 +35,10 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from PIL import Image, ImageDraw, ImageOps
 
 from kdcore import (HOME, LOCK, MAX_TIMERS, ORIENT_LABELS, ORIENTATIONS, PRESET_CHOICES, PRESET_MAX, PRESET_MIN,
-                    PUSH_LOCK, SLEEP_CHOICES, SPOTIFY_REDIRECT, SPOTIFY_SCOPES, THEME_LABELS, THEMES, active_timers,
+                    PUSH_LOCK, STOCK_CHOICES, STOCK_MAX, get_stock, SLEEP_CHOICES, SPOTIFY_REDIRECT, SPOTIFY_SCOPES, THEME_LABELS, THEMES, active_timers,
                     add_timer, alert, board_poll, clear_timers, fit, fmt_left, font, get_homelab, get_spotify,
                     get_weather, is_dark, load_config, new_topic, ntfy_send, parse_duration, pomo_tick, read_json,
-                    safe, save_setting, settings, short_time, spotify_ready, spotify_token_request, ui_state,
+                    safe, save_setting, settings, short_time, spotify_ready, wrap, spotify_token_request, ui_state,
                     write_json, zip_lookup)
 from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, screen_sleep, tx
 
@@ -120,7 +120,7 @@ def menu_tree(s: dict) -> dict:
             ]}] + [{"title": f"Timer presets ({npre} of {PRESET_MAX})", "items": [
                 {"label": f"{'☑' if m in s['presets'] else '☐'}  {m} minute{'s' if m != 1 else ''}", "act": ("preset", m),
                  "hint": f"Pick {PRESET_MIN} to {PRESET_MAX}  ·  press to show or hide on the Timers screen"}
-                for m in PRESET_CHOICES[i:i + 7]]} for i in range(0, len(PRESET_CHOICES), 7)]}},
+                for m in PRESET_CHOICES[i:i + 7]]} for i in range(0, len(PRESET_CHOICES), 7)] + stock_pages(s)}},
             {"label": "Refresh screen", "act": ("refresh", None)},
             {"label": "Use as a Kindle", "id": "tokindle", "sub": {"title": "Switch to the Kindle UI?", "items": [
                 {"label": "No, stay on the dashboard", "act": ("close", None)},
@@ -133,6 +133,21 @@ def menu_tree(s: dict) -> dict:
             {"label": "Close menu", "act": ("close", None)},
         ],
     }
+
+
+def stock_pages(s: dict) -> list[dict]:
+    """Settings pages for the Stocks screen: your list (press removes), then picks from a list, plus any ticker."""
+    mine, names = s["stocks"], dict(STOCK_CHOICES)
+    n = len(mine)
+    yours = [{"label": f"☑  {sym}" + (f"   {names[sym]}" if sym in names else ""), "act": ("stock", sym),
+              "hint": "Press to remove from the Stocks screen"} for sym in mine]
+    picks = [{"label": "Add any ticker…", "act": ("addticker", None),
+              "hint": "Spell it with the 5-way, e.g. BRK-B, ^DJI, EURUSD=X"}] + [
+        {"label": f"{'☑' if sym in mine else '☐'}  {sym}   {name}", "act": ("stock", sym),
+         "hint": f"Up to {STOCK_MAX} stocks  ·  press to add or remove"} for sym, name in STOCK_CHOICES]
+    return ([{"title": f"Your stocks ({n} of {STOCK_MAX})", "items": yours or [
+                {"label": "No stocks yet: add some on the next pages", "act": ("noop", None)}]}]
+            + [{"title": f"Add stocks ({n} of {STOCK_MAX})", "items": picks[i:i + 7]} for i in range(0, len(picks), 7)])
 
 
 def menu_pages(node: dict) -> list[dict]:
@@ -163,19 +178,23 @@ def current_menu(ui: dict, s: dict) -> dict:
     return node
 
 
-def draw_panel(c: Ctx, title: str, top: float, bottom: float) -> None:
-    c.d.rectangle([20, top, c.W - 20, bottom], fill=255, outline=0, width=4)
-    c.d.rectangle([20, top, c.W - 20, top + 56], fill=0)
-    tx(c, (40, top + 40), title, "bold", 28, 255, maxw=c.W - 80)
+def draw_panel(c: Ctx, title: str, top: float, bottom: float, x0: float = 20, x1: float | None = None) -> None:
+    x1 = c.W - 20 if x1 is None else x1
+    c.d.rectangle([x0, top, x1, bottom], fill=255, outline=0, width=4)
+    c.d.rectangle([x0, top, x1, top + 56], fill=0)
+    tx(c, (x0 + 20, top + 40), title, "bold", 28, 255, maxw=x1 - x0 - 60)
 
 
-def page_indicator(c: Ctx, pi: int, n: int, y: float) -> None:
-    label = f"◀  Page {pi + 1} of {n}  ▶"
-    tx(c, (c.W // 2 - 10 * n, y), label, "bold", 20, anchor="rs")
+def page_indicator(c: Ctx, pi: int, n: int, y: float, x0: float = 20, x1: float | None = None) -> None:
+    x1 = c.W - 20 if x1 is None else x1
+    mid = (x0 + x1) / 2
+    label = f"◀  Page {pi + 1} of {n}  ▶" if x1 - x0 > 450 else f"◀ {pi + 1} of {n} ▶"
+    tx(c, (mid - 10 * n, y), label, "bold", 20, anchor="rs")
     for k in range(n):
-        cx = c.W // 2 + 10 + k * 20
+        cx = mid + 10 + k * 20
         c.d.ellipse([cx - 6, y - 13, cx + 6, y - 1], fill=0 if k == pi else 255, outline=0, width=2)
-    tx(c, (c.W - 36, y), "page keys", "regular", 15, 110, "rs")
+    if x1 - x0 > 450:
+        tx(c, (x1 - 16, y), "page keys", "regular", 15, 110, "rs")
 
 
 def draw_menu(c: Ctx) -> None:
@@ -184,22 +203,59 @@ def draw_menu(c: Ctx) -> None:
     pi, first = menu_page_of(node, sel)
     items = pages[pi]["items"]
     paged = len(pages) > 1
+    screens = node.get("kind") == "screens"
     row, fsize, top = (46, 24, 24) if c.land else (58, 28, 100)
+    L, R = 20, (c.W * 0.5 if c.land and screens else c.W - 20)   # landscape Screens: preview on the right
     rows = max(len(pg["items"]) for pg in pages)
     bottom = top + 56 + 14 + row * rows + 62 + (30 if paged else 0)
-    draw_panel(c, pages[pi]["title"], top, bottom)
+    draw_panel(c, pages[pi]["title"], top, bottom, L, R)
     y = top + 70
     for i, it in enumerate(items, start=first):
         label = it["label"] + ("  ›" if "sub" in it else "")
         if i == sel:
-            c.d.rectangle([30, y, c.W - 30, y + row - 6], fill=0)
-        tx(c, (48, y + (row - 6) / 2), label, "regular", fsize, 255 if i == sel else 0, "lm", maxw=c.W - 110)
+            c.d.rectangle([L + 10, y, R - 10, y + row - 6], fill=0)
+        tx(c, (L + 28, y + (row - 6) / 2), label, "regular", fsize, 255 if i == sel else 0, "lm", maxw=R - L - 90)
         y += row
     hint = items[sel - first].get("hint") or "5-way: move · press: select · Back: up a level"
-    tx(c, (c.W // 2, bottom - (54 if paged else 24)), hint, "regular", 18, 80, "ms", maxw=c.W - 80)
+    if screens and not c.land:
+        hint = "Keyboard: preview  ·  " + hint
+    tx(c, ((L + R) / 2, bottom - (54 if paged else 24)), hint, "regular", 18 if R - L > 450 else 15, 80, "ms",
+       maxw=R - L - 40)
     if paged:
-        c.d.line([30, bottom - 42, c.W - 30, bottom - 42], fill=180, width=1)
-        page_indicator(c, pi, len(pages), bottom - 12)
+        c.d.line([L + 10, bottom - 42, R - 10, bottom - 42], fill=180, width=1)
+        page_indicator(c, pi, len(pages), bottom - 12, L, R)
+    if screens:
+        act = items[sel - first].get("act") or ("", None)
+        if c.land:
+            draw_preview(c, act, R + 16, top, c.W - 20, bottom)
+        elif c.ui["menu"].get("preview"):
+            c.d.rectangle([0, 0, c.W, c.H - 52], fill=255)
+            draw_preview(c, act, 20, 20, c.W - 20, c.H - 66, big=True)
+
+
+def draw_preview(c: Ctx, act, x0: float, y0: float, x1: float, y1: float, big: bool = False) -> None:
+    """The selected screen, shrunk into the box (or a note for Browse screens)."""
+    d = c.d
+    sid = act[1] if act[0] == "goto" else None
+    name = screen_title(sid) if sid else "Browse screens"
+    draw_panel(c, f"Preview: {name}" if big else name, y0, y1, x0, x1)
+    foot = 64 if big else 34
+    bx0, by0, bx1, by1 = x0 + 14, y0 + 70, x1 - 14, y1 - foot
+    if not sid:
+        f = font("regular", 20)
+        for i, line in enumerate(wrap(d, "Live thumbnails of every screen, 9 at a time. Press to open.", f,
+                                      bx1 - bx0 - 20, 4)):
+            d.text(((bx0 + bx1) / 2, by0 + 40 + i * 28), line, font=f, fill=60, anchor="ms")
+    else:
+        th = thumb(c.cfg, c.s, c.wx, c.err, sid, c.land, c.battery, c.now)
+        scale = min((bx1 - bx0) / th.width, (by1 - by0) / th.height)
+        tw, thh = int(th.width * scale), int(th.height * scale)
+        px, py = int((bx0 + bx1 - tw) / 2), int((by0 + by1 - thh) / 2)
+        d._image.paste(th.resize((tw, thh), Image.LANCZOS), (px, py))
+        d.rectangle([px - 2, py - 2, px + tw + 1, py + thh + 1], outline=0, width=2)
+    note = ("press: open  ·  up/down: next screen  ·  Keyboard or Back: close" if big
+            else "press: open  ·  Home: make it the Home button")
+    tx(c, ((x0 + x1) / 2, y1 - (24 if big else 12)), note, "regular", 16 if big else 14, 90, "ms", maxw=x1 - x0 - 30)
 
 
 def draw_zip_editor(c: Ctx) -> None:
@@ -218,6 +274,31 @@ def draw_zip_editor(c: Ctx) -> None:
     msg = ed.get("error") or "Up/down: change digit · left/right: move"
     tx(c, (c.W // 2, top + 295), msg, "bold" if ed.get("error") else "regular", 20, anchor="ms", maxw=c.W - 80)
     tx(c, (c.W // 2, top + 330), "Press: save · Back: cancel", "regular", 20, 80, "ms")
+
+
+TICKER_LEN = 8
+TICKER_CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-^="
+
+
+def draw_ticker_editor(c: Ctx) -> None:
+    ed, d = c.ui["edit"], c.d
+    top = (c.H - 360) / 2
+    draw_panel(c, "Add a ticker", top, top + 360)
+    cw, gap = 58, 8
+    x0, y0 = (c.W - TICKER_LEN * cw - (TICKER_LEN - 1) * gap) / 2, top + 100
+    for i, ch in enumerate(ed["chars"]):
+        x = x0 + i * (cw + gap)
+        sel = i == ed["pos"]
+        d.rectangle([x, y0, x + cw, y0 + 90], fill=0 if sel else 255, outline=0 if (sel or ch != " ") else 170, width=3)
+        d.text((x + cw / 2, y0 + 45), ch, font=font("bold", 50), fill=255 if sel else 0, anchor="mm")
+        if sel:
+            d.text((x + cw / 2, y0 - 12), "▲", font=font("regular", 22), fill=0, anchor="ms")
+            d.text((x + cw / 2, y0 + 120), "▼", font=font("regular", 22), fill=0, anchor="ms")
+    msg = ed.get("error") or "Up/down: letter · left/right: move · Keyboard: blank"
+    tx(c, (c.W // 2, top + 270), msg, "bold" if ed.get("error") else "regular", 20, anchor="ms", maxw=c.W - 80)
+    tx(c, (c.W // 2, top + 300), "Yahoo symbols: BRK-B, ^DJI (index), BTC-USD, EURUSD=X", "regular", 16, 100, "ms",
+       maxw=c.W - 80)
+    tx(c, (c.W // 2, top + 332), "Press: look it up and add · Back: cancel", "regular", 20, 80, "ms")
 
 
 # ======================================================================= screen browser
@@ -408,7 +489,9 @@ def render_logical(cfg: dict, ui: dict, battery: str | None = None) -> Image.Ima
         c = Ctx(ImageDraw.Draw(img), W, H, now, s, wx, err, ui, cfg, battery)
         page_dots(c, SCREEN_IDS.index(sid))
         footer(c, ui.pop("toast", None))
-        if ui.get("edit"):
+        if ui.get("edit") and ui["edit"].get("kind") == "ticker":
+            draw_ticker_editor(c)
+        elif ui.get("edit"):
             draw_zip_editor(c)
         elif ui.get("browse"):
             draw_browse(c)
@@ -477,7 +560,41 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
             return ui, None, "partial"
         ui["last_home"] = t
 
-    if ui.get("edit"):                       # ---- ZIP editor
+    if ui.get("edit") and ui["edit"].get("kind") == "ticker":    # ---- ticker editor
+        ed = ui["edit"]
+        chars = list(ed["chars"])
+        p = ed["pos"]
+        if key in ("up", "down"):
+            i = TICKER_CHARS.find(chars[p])
+            chars[p] = TICKER_CHARS[(i + (1 if key == "up" else -1)) % len(TICKER_CHARS)]
+            ed["error"] = None
+        elif key in ("left", "right"):
+            ed["pos"] = (p + (1 if key == "right" else -1)) % TICKER_LEN
+            if key == "right" and chars[ed["pos"]] == " " and chars[p] != " ":
+                chars[ed["pos"]] = chars[p]          # start the next letter where the last one was
+        elif key == "kbd":
+            chars[p] = " "
+        elif key == "select":
+            sym = "".join(chars).replace(" ", "")
+            try:
+                if not sym:
+                    raise LookupError("spell a ticker first")
+                q = get_stock(sym, "1d")
+                cur = list(s["stocks"])
+                if q["symbol"] not in cur:
+                    cur.append(q["symbol"])
+                save_setting(stocks=cur[:STOCK_MAX])
+                ui["edit"] = None
+                ui["toast"] = f"Added {q['symbol']}: {q['name']}"[:60]
+                refresh = "full"
+            except Exception as e:
+                ed["error"] = str(e)[:50]
+        elif key in ("back", "menu"):
+            ui["edit"] = None
+        if ui.get("edit"):
+            ed["chars"] = "".join(chars)
+
+    elif ui.get("edit"):                     # ---- ZIP editor
         ed = ui["edit"]
         digits = list(ed["digits"])
         if key in ("up", "down"):
@@ -515,7 +632,13 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
             m["sel"] = (m["sel"] - 1) % len(items)
         elif key == "down":
             m["sel"] = (m["sel"] + 1) % len(items)
+        elif key == "kbd" and node.get("kind") == "screens" and s["orientation"] == "portrait":
+            m["preview"] = not m.get("preview")
+            refresh = "full"
+        elif key == "back" and m.get("preview"):
+            m["preview"], refresh = False, "full"
         elif key in ("back", "left"):
+            m.pop("preview", None)
             if m["path"]:
                 m["sel"] = m["path"].pop()
             else:
@@ -596,6 +719,26 @@ def menu_action(act, ui, s, cfg, m) -> tuple[str, str | None]:
     elif kind == "sleep":
         cur = s[arg] if s[arg] in SLEEP_CHOICES else 0
         save_setting(**{arg: SLEEP_CHOICES[(SLEEP_CHOICES.index(cur) + 1) % len(SLEEP_CHOICES)]})
+        close = False
+    elif kind == "stock":
+        cur = list(s["stocks"])
+        if arg in cur:
+            cur.remove(arg)
+            ui["toast"] = f"Removed {arg}"
+        elif len(cur) >= STOCK_MAX:
+            ui["toast"] = f"{STOCK_MAX} stocks max: remove one first"
+        else:
+            cur.append(arg)
+            ui["toast"] = f"Added {arg}"
+        save_setting(stocks=cur)
+        close = False
+    elif kind == "addticker":
+        if len(s["stocks"]) >= STOCK_MAX:
+            ui["toast"] = f"{STOCK_MAX} stocks max: remove one first"
+            close = False
+        else:
+            ui["edit"] = {"kind": "ticker", "chars": "A" + " " * (TICKER_LEN - 1), "pos": 0}
+    elif kind == "noop":
         close = False
     elif kind == "preset":
         cur = set(s["presets"])

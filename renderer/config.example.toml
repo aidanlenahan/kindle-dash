@@ -68,6 +68,10 @@ full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghost
 # Message board: post to this ntfy topic from your phone (created automatically if unset).
 # topic = "kdash-board-..."
 
+[stocks]
+# Default list for the Stocks screen (Yahoo symbols, up to 8); change it on the Kindle under Settings.
+# symbols = ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "BTC-USD"]
+
 [spotify]
 # Now playing screen. Once: create an app at https://developer.spotify.com/dashboard (Web API) with the
 # Redirect URI http://127.0.0.1:8888/callback, fill these in, then run on the renderer:

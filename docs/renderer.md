@@ -47,7 +47,7 @@ Key codes (Kindle upright): page buttons 193 upper left, 109 upper right, 104 lo
 (keys.sh sends them as `pg_ul`/`pg_ur`/`pg_ll`/`pg_lr` and the renderer picks the direction by orientation), home 102, back 158, menu 139,
 kbd 29, up 103, down 108, left 105, right 106, press 194.
 
-## Screens (23, each in portrait and landscape)
+## Screens (24, each in portrait and landscape)
 | # | Screen | What it shows | Data |
 |---|---|---|---|
 | 1 | Home | date, big clock, weather, hourly strip, timers | Open-Meteo |
@@ -73,6 +73,7 @@ kbd 29, up 103, down 108, left 105, right 106, press 194.
 | 21 | Headlines | latest headlines from RSS feeds | `[news]` feeds (BBC World, NPR default) |
 | 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
 | 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown; redrawn when the track, play state, shuffle, repeat or volume changes, and every 30 s while playing so the progress bar moves. Shows shuffle / repeat / volume | `[spotify]` + `kdash spotify-auth` |
+| 24 | Stocks | up to 8 tickers: price, day change, intraday sparkline (dotted = previous close). Up/down picks one, press opens its chart: 1D/5D/1M/6M/1Y/5Y (left/right), day and 52-week range, volume; up/down moves to the next stock, Back returns | Yahoo Finance chart endpoint, no key; may be delayed |
 
 **Timers:** at most 4 at once (the grid greys out when full); the same preset can run more than once.
 5-way up from the grid selects a timer: **Back** stops it (or dismisses a finished one), **Keyboard**
@@ -98,6 +99,9 @@ says *Press Home on your favorite screen to make it the Home button*) · Start a
 Refresh screen · **Use as a Kindle ▸** (asks "Switch to the Kindle UI?", No / Yes; Yes restores the normal
 UI) · Restart Kindle ▸ (confirm) · Close menu.
 
+**Preview:** in landscape the Screens menu shows the selected screen on the right; in portrait, Keyboard opens a
+large preview (up/down still move through the list, press opens it, Keyboard or Back closes the preview).
+
 **Browse screens** shows live thumbnails, 9 per page (page buttons flip); press opens one, Home makes it
 the Home button, Back returns to the menu.
 
@@ -107,6 +111,10 @@ Settings pages:
    right), full refresh interval, **sleep on battery**, **sleep when plugged in** (never / 1–60 min;
    defaults 10 min and never).
 3–4. **Timer presets**: tick 6 to 8 of 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 min.
+5. **Your stocks**: the Stocks screen's list (up to 8, in the order added); press one to remove it.
+6–9. **Add stocks**: **Add any ticker…** (spell a Yahoo symbol with the 5-way: up/down letter, left/right move,
+   Keyboard blank, press looks it up and adds it), then ticks for common ones (index ETFs, big tech, BTC, ETH, gold,
+   EUR/USD). Default list: `[stocks] symbols` in config.toml.
 
 **Screen timeout:** after that long with no button press, the renderer draws a sleep screen and stops the
 minute updates (it still checks the button daemon and power every minute). Any button, a timer or focus

@@ -14,8 +14,8 @@ from datetime import date, datetime, timedelta
 
 from PIL import Image, ImageDraw, ImageOps
 
-from kdcore import (DONE_KEEP_MIN, FOCUS_CHOICES, MAX_TIMERS, WMO, LOCK, active_timers, add_timer, board_topic,
-                    clear_timers, clock_text, fit, fmt_left, font, get_agenda, get_air, get_homelab, get_news,
+from kdcore import (DONE_KEEP_MIN, FOCUS_CHOICES, MAX_TIMERS, STOCK_RANGES, WMO, LOCK, active_timers, add_timer,
+                    board_topic, clear_timers, get_stock, get_stocks, market_open, clock_text, fit, fmt_left, font, get_agenda, get_air, get_homelab, get_news,
                     get_spotify, get_wiki, habit_items, hour_label, is_dark, moon_phase, pomo_state, read_json,
                     remove_timer, restart_timer, safe, short_time, spotify_art, spotify_control, spotify_ready,
                     sun_elevation, sun_times, tally_items, wrap, write_json, zones)
@@ -1619,6 +1619,236 @@ def keys_spotify(key, ui, s, cfg) -> bool:
     return True
 
 
+# ======================================================================= 24. stocks
+
+CUR = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "CAD": "C$", "AUD": "A$"}
+
+
+def money(v: float | None, cur: str = "USD", sign: bool = False) -> str:
+    if v is None:
+        return "–"
+    a = abs(v)
+    s = f"{a:,.0f}" if a >= 100000 else f"{a:,.2f}" if a >= 1 else f"{a:.4f}"
+    pre = ("+" if v >= 0 else "−") if sign else ("−" if v < 0 else "")
+    sym = CUR.get(cur, "")
+    return f"{pre}{sym}{s}" + ("" if sym or not cur else f" {cur}")
+
+
+def stock_change(q: dict) -> tuple[float | None, float | None]:
+    if q.get("prev") in (None, 0) or q.get("price") is None:
+        return None, None
+    ch = q["price"] - q["prev"]
+    return ch, ch / q["prev"] * 100
+
+
+def updown(d, x, y, r, up: bool, fill=0) -> None:
+    """A small up (filled) or down (outlined) triangle centred on (x, y)."""
+    if up:
+        d.polygon([(x - r, y + r * 0.8), (x + r, y + r * 0.8), (x, y - r * 0.9)], fill=fill)
+    else:
+        d.polygon([(x - r, y - r * 0.8), (x + r, y - r * 0.8), (x, y + r * 0.9)], outline=fill, width=2)
+
+
+def stock_chart(d, pts, x0, y0, x1, y1, prev=None, width=2, area=False) -> tuple[float, float] | None:
+    """Close prices over time in the box; a dotted line marks prev (the close before the range).
+    Returns (lo, hi) of the drawn scale."""
+    vals = [v for _, v in pts]
+    if len(vals) < 2:
+        return None
+    lo, hi = min(vals + ([prev] if prev else [])), max(vals + ([prev] if prev else []))
+    if hi - lo < 1e-9:
+        hi, lo = hi + 1, lo - 1
+    pad = (hi - lo) * 0.06
+    lo, hi = lo - pad, hi + pad
+    t0, t1 = pts[0][0], pts[-1][0]
+    span = (t1 - t0) or 1
+    # evenly spaced by index: gaps (nights, weekends) don't leave flat stretches
+    xy = [(x0 + (x1 - x0) * i / (len(vals) - 1), y1 - (y1 - y0) * (v - lo) / (hi - lo)) for i, v in enumerate(vals)]
+    if area:
+        d.polygon(xy + [(x1, y1), (x0, y1)], fill=215)
+    if prev:
+        py = y1 - (y1 - y0) * (prev - lo) / (hi - lo)
+        for x in range(int(x0), int(x1), 8):
+            d.line([x, py, min(x + 3, x1), py], fill=110, width=1)
+    d.line(xy, fill=0, width=width, joint="curve")
+    return lo, hi
+
+
+def _stock_row(c: Ctx, q: dict, x0, y0, x1, h, selected: bool) -> None:
+    d = c.d
+    if selected:
+        d.rounded_rectangle([x0 - 12, y0 + 2, x1 + 12, y0 + h - 4], radius=10, outline=0, width=3)
+    w = x1 - x0
+    lw, rw = w * (0.30 if c.land else 0.31), w * 0.33
+    cy = y0 + h / 2
+    tx(c, (x0, cy - 2), q["symbol"], "bold", 28 if h > 70 else 24, maxw=lw - 8)
+    if q.get("error"):
+        tx(c, (x0, cy + 22), q["error"], "regular", 15, 90, maxw=w)
+        return
+    nf = font("regular", 15)
+    d.text((x0, cy + 22), (wrap(d, q.get("name", ""), nf, lw - 8, 1) or [""])[0], font=nf, fill=90, anchor="ls")
+    ch, pct = stock_change(q)
+    stock_chart(d, q.get("points") or [], x0 + lw, y0 + 14, x1 - rw - 10, y0 + h - 18, q.get("prev"), 2)
+    tx(c, (x1, cy - 2), money(q["price"], q.get("currency", "USD")), "bold", 26 if h > 70 else 22, anchor="rs",
+       maxw=rw)
+    if pct is not None:
+        label = f"{money(ch, q.get('currency', 'USD'), True)}  {pct:+.2f}%"
+        if d.textlength(label, font=font("regular", 17)) > rw - 24:
+            label = f"{pct:+.2f}%"
+        f = fit(d, label, "regular", rw - 24, 17)
+        d.text((x1, cy + 22), label, font=f, fill=0, anchor="rs")
+        updown(d, x1 - d.textlength(label, font=f) - 12, cy + 16, 7, ch >= 0)
+
+
+def _stocks_status(qs: list[dict], now: datetime, s: dict) -> str:
+    eq = [q for q in qs if not q.get("error") and q.get("type") != "CRYPTOCURRENCY"]
+    if not eq:
+        return f"Updated {short_time(now, s['clock24'])}"
+    return ("Market open" if any(market_open(q) for q in eq) else "Market closed") + \
+        f"  ·  {short_time(now, s['clock24'])}"
+
+
+def screen_stocks(c: Ctx) -> None:
+    W, H, d = c.W, c.H, c.d
+    syms = c.s["stocks"]
+    st = c.ui.get("stk") or {}
+    if not syms:
+        title(c, "Stocks")
+        tx(c, (M, 130), "No stocks picked: Menu ▸ Settings ▸ Stocks", "regular", 24, 60, maxw=W - 2 * M)
+        return
+    sel = min(st.get("sel", 0), len(syms) - 1)
+    if st.get("open"):
+        _stock_detail(c, syms[sel], st.get("rng", 0), sel, len(syms))
+        return
+    qs = get_stocks(syms)
+    title(c, "Stocks", _stocks_status(qs, c.now, c.s))
+    top, bottom = 76, H - 84
+    cols = 2 if c.land and len(qs) > 6 else 1
+    per = -(-len(qs) // cols)
+    h = min(112, (bottom - top) / per)
+    cw = (W - 2 * M - 40 * (cols - 1)) / cols
+    for i, q in enumerate(qs):
+        k, r = divmod(i, per)
+        x0 = M + k * (cw + 40)
+        y0 = top + r * h
+        _stock_row(c, q, x0, y0, x0 + cw, h, i == sel)
+        if r < per - 1:
+            d.line([x0, y0 + h - 1, x0 + cw, y0 + h - 1], fill=215, width=1)
+    tx(c, (W // 2, H - 60), "up/down: pick  ·  press: chart  ·  Menu ▸ Settings ▸ Stocks to edit the list",
+       "regular", 15, 110, "ms", maxw=W - 2 * M)
+
+
+def _time_label(t: float, rng: str) -> str:
+    dt = datetime.fromtimestamp(t)
+    if rng == "1d":
+        return dt.strftime("%I:%M %p").lstrip("0")
+    if rng == "5d":
+        return dt.strftime("%a")
+    if rng in ("1mo", "6mo"):
+        return f"{dt:%b} {dt.day}"
+    return dt.strftime("%b %Y")
+
+
+def _stock_detail(c: Ctx, sym: str, ri: int, sel: int, n: int) -> None:
+    W, H, d = c.W, c.H, c.d
+    rng, _, rlabel = STOCK_RANGES[ri % len(STOCK_RANGES)]
+    q, err = safe(get_stock, sym, rng)
+    day, _ = safe(get_stock, sym, "1d") if rng != "1d" else (q, None)
+    title(c, sym, f"{sel + 1} of {n}")
+    if not q:
+        tx(c, (M, 130), f"Couldn't load {sym}: {err}", "regular", 22, 60, maxw=W - 2 * M)
+        return
+    cur = q.get("currency", "USD")
+    base = day or q
+    ch, pct = stock_change(base)
+    rch = q["price"] - q["prev"] if q.get("prev") else None
+    rpct = rch / q["prev"] * 100 if rch is not None else None
+    tx(c, (M, 84), q.get("name", ""), "regular", 20, 70, maxw=W - 2 * M)
+    tx(c, (M, 150), money(q["price"], cur), "bold", 60, maxw=W * 0.55)
+    if pct is not None:
+        label = f"{money(ch, cur, True)}  ({pct:+.2f}%) today"
+        updown(d, M + 9, 182, 9, ch >= 0)
+        tx(c, (M + 26, 190), label, "bold", 22, maxw=W - 2 * M - 26)
+    if rng != "1d" and rpct is not None:
+        tx(c, (M + 26, 216), f"{money(rch, cur, True)}  ({rpct:+.2f}%) over {rlabel}", "regular", 18, 70,
+           maxw=W - 2 * M - 26)
+    # range tabs
+    tabs = [r[0].upper().replace("MO", "M") for r in STOCK_RANGES]
+    tw = 64 if not c.land else 58
+    tx0 = W - M - tw * len(tabs) if c.land else M
+    ty = 108 if c.land else 240
+    for i, t in enumerate(tabs):
+        x = tx0 + i * tw
+        on = i == ri % len(STOCK_RANGES)
+        d.rounded_rectangle([x + 3, ty, x + tw - 3, ty + 34], radius=8, fill=0 if on else 255, outline=0, width=2)
+        tx(c, (x + tw / 2, ty + 17), t, "bold", 18, 255 if on else 0, "mm")
+    # chart with price labels on the right and times underneath
+    cx0, cy0 = M, (236 if c.land else 300)
+    cx1, cy1 = W - M - 78, H - (190 if c.land else 250)
+    scale = stock_chart(d, q.get("points") or [], cx0, cy0, cx1, cy1, q.get("prev"), 3, area=True)
+    d.line([cx0, cy1, cx1, cy1], fill=0, width=1)
+    if scale:
+        lo, hi = scale
+        for f in (0, 0.5, 1):
+            v = lo + (hi - lo) * f
+            y = cy1 - (cy1 - cy0) * f
+            d.line([cx1, y, cx1 + 6, y], fill=0, width=1)
+            tx(c, (cx1 + 10, y + 6), money(v, cur), "regular", 15, 60, maxw=72)
+        pts = q["points"]
+        tx(c, (cx0, cy1 + 22), _time_label(pts[0][0], rng), "regular", 15, 70)
+        tx(c, (cx1, cy1 + 22), _time_label(pts[-1][0], rng), "regular", 15, 70, "rs")
+        if q.get("prev"):
+            tx(c, ((cx0 + cx1) / 2, cy1 + 22), "···· " + ("previous close" if rng == "1d" else f"start of {rlabel}"),
+               "regular", 14, 110, "ms")
+    else:
+        tx(c, (cx0, (cy0 + cy1) / 2), "No chart data for this range", "regular", 20, 90)
+    # stats
+    b = day or q
+    stats = [("Day range", f"{money(b.get('day_low'), cur)} – {money(b.get('day_high'), cur)}"),
+             ("52 weeks", f"{money(b.get('low52'), cur)} – {money(b.get('high52'), cur)}"),
+             ("Prev. close", money(b.get("prev"), cur)),
+             ("Volume", f"{b['volume']:,}" if b.get("volume") else "–")]
+    sy = cy1 + (52 if c.land else 58)
+    sw = (W - 2 * M) / (4 if c.land else 2)
+    for i, (k, v) in enumerate(stats):
+        col, row = (i, 0) if c.land else (i % 2, i // 2)
+        x, y = M + col * sw, sy + row * 50
+        tx(c, (x, y), k, "regular", 15, 100)
+        tx(c, (x, y + 24), v, "bold", 19, maxw=sw - 12)
+    when = datetime.fromtimestamp(b["time"]) if b.get("time") else None
+    info = (f"{b.get('exchange', '')}  ·  market {'open' if market_open(b) else 'closed'}"
+            + (f"  ·  as of {short_time(when, c.s['clock24'])}" if when else "") + "  ·  quotes may be delayed")
+    tx(c, (W // 2, H - 84), info, "regular", 14, 100, "ms", maxw=W - 2 * M)
+    tx(c, (W // 2, H - 60), "left/right: range  ·  up/down: next stock  ·  Back: list", "regular", 15, 110, "ms",
+       maxw=W - 2 * M)
+
+
+def keys_stocks(key, ui, s, cfg) -> bool:
+    n = len(s["stocks"])
+    st = ui.setdefault("stk", {"sel": 0, "open": False, "rng": 0})
+    if not n:
+        return False
+    st["sel"] = min(st.get("sel", 0), n - 1)
+    if st.get("open"):
+        if key in ("left", "right"):
+            st["rng"] = (st.get("rng", 0) + (1 if key == "right" else -1)) % len(STOCK_RANGES)
+        elif key in ("up", "down"):
+            st["sel"] = (st["sel"] + (1 if key == "down" else -1)) % n
+        elif key in ("back", "select"):
+            st["open"] = False
+        else:
+            st["open"] = False                  # leaving the screen: come back to the list
+            return False
+        return True
+    if key in ("up", "down"):
+        st["sel"] = (st["sel"] + (1 if key == "down" else -1)) % n
+    elif key == "select":
+        st.update(open=True, rng=0)
+    else:
+        return False
+    return True
+
+
 # ======================================================================= sleep screen
 
 def screen_sleep(c: Ctx) -> None:
@@ -1662,6 +1892,7 @@ SCREENS = [
     ("news", "Headlines", screen_news, None),
     ("homelab", "Homelab", screen_homelab, None),
     ("spotify", "Now playing", screen_spotify, keys_spotify),
+    ("stocks", "Stocks", screen_stocks, keys_stocks),
 ]
 SCREEN_IDS = [s[0] for s in SCREENS]
 SCREEN_BY_ID = {s[0]: s for s in SCREENS}
