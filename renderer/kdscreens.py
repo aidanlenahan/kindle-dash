@@ -7,16 +7,18 @@ Content stays above c.H - 50; the footer (page dots, toast, time, battery) lives
 from __future__ import annotations
 
 import math
+import time
 from calendar import Calendar
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from PIL import ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from kdcore import (DONE_KEEP_MIN, FOCUS_CHOICES, MAX_TIMERS, WMO, LOCK, active_timers, add_timer, board_topic,
                     clear_timers, clock_text, fit, fmt_left, font, get_agenda, get_air, get_homelab, get_news,
-                    get_wiki, habit_items, hour_label, moon_phase, pomo_state, read_json, remove_timer,
-                    restart_timer, safe, short_time, sun_elevation, sun_times, tally_items, wrap, write_json, zones)
+                    get_spotify, get_wiki, habit_items, hour_label, is_dark, moon_phase, pomo_state, read_json,
+                    remove_timer, restart_timer, safe, short_time, spotify_art, spotify_control, spotify_ready,
+                    sun_elevation, sun_times, tally_items, wrap, write_json, zones)
 
 M = 36  # side margin
 
@@ -1471,6 +1473,137 @@ def screen_homelab(c: Ctx) -> None:
        maxw=W - 2 * M)
 
 
+# ======================================================================= 23. now playing (Spotify)
+
+GRAYS16 = Image.new("P", (1, 1))
+GRAYS16.putpalette([v for i in range(16) for v in (i * 17,) * 3] + [0] * (768 - 48))
+
+
+def music_note(d, cx, cy, s, fill=0) -> None:
+    """Two beamed eighth notes, about s wide."""
+    for hx in (cx - s * 0.32, cx + s * 0.22):
+        d.ellipse([hx - s * 0.2, cy + s * 0.18, hx + s * 0.12, cy + s * 0.42], fill=fill)
+        d.rectangle([hx + s * 0.06, cy - s * 0.42, hx + s * 0.12, cy + s * 0.3], fill=fill)
+    d.polygon([(cx - s * 0.26, cy - s * 0.42), (cx + s * 0.34, cy - s * 0.5), (cx + s * 0.34, cy - s * 0.36),
+               (cx - s * 0.26, cy - s * 0.28)], fill=fill)
+
+
+def cover(c: Ctx, url: str | None, x0: float, y0: float, size: int) -> None:
+    """Album art, dithered to the panel's 16 grays (pre-inverted in dark mode so it stays a positive)."""
+    x0, y0 = int(x0), int(y0)
+    img, _ = safe(spotify_art, url) if url else (None, None)
+    if img is None:
+        c.d.rectangle([x0, y0, x0 + size, y0 + size], fill=225)
+        music_note(c.d, x0 + size / 2, y0 + size / 2, size * 0.5, 120)
+        return
+    img = ImageOps.autocontrast(img.resize((size, size), Image.LANCZOS), cutoff=1)
+    img = img.convert("RGB").quantize(palette=GRAYS16, dither=Image.Dither.FLOYDSTEINBERG).convert("L")
+    if is_dark(c.s, c.wx, c.now):
+        img = ImageOps.invert(img)
+    c.d._image.paste(img, (x0, y0))
+    c.d.rectangle([x0, y0, x0 + size, y0 + size], outline=0, width=2)
+
+
+def mmss(ms: int) -> str:
+    sec = max(0, int(ms // 1000))
+    h, rem = divmod(sec, 3600)
+    return f"{h}:{rem // 60:02}:{rem % 60:02}" if h else f"{rem // 60}:{rem % 60:02}"
+
+
+def text_block(c: Ctx, text: str, kind: str, sizes, x0, x1, y, max_lines: int, fill=0, lh=1.22) -> float:
+    """Wrap text into at most max_lines, shrinking through sizes until it fits; returns the next baseline."""
+    for size in sizes:
+        f = font(kind, size)
+        if len(wrap(c.d, text, f, x1 - x0)) <= max_lines:
+            break
+    lines = wrap(c.d, text, f, x1 - x0, max_lines)
+    for i, line in enumerate(lines):
+        c.d.text((x0, y + i * f.size * lh), line, font=f, fill=fill, anchor="ls")
+    return y + len(lines) * f.size * lh
+
+
+def play_glyph(d, cx, cy, r, playing: bool, fill=0) -> None:
+    if playing:
+        d.polygon([(cx - r * 0.6, cy - r), (cx - r * 0.6, cy + r), (cx + r, cy)], fill=fill)
+    else:
+        d.rectangle([cx - r * 0.8, cy - r, cx - r * 0.25, cy + r], fill=fill)
+        d.rectangle([cx + r * 0.25, cy - r, cx + r * 0.8, cy + r], fill=fill)
+
+
+def screen_spotify(c: Ctx) -> None:
+    W, H, d = c.W, c.H, c.d
+    if not spotify_ready(c.cfg):
+        title(c, "Now playing", "Spotify")
+        steps = ["Connect Spotify (once):",
+                 "1. developer.spotify.com/dashboard: create an app (Web API), redirect URI "
+                 "http://127.0.0.1:8888/callback",
+                 "2. Put its client_id and client_secret under [spotify] in config.toml",
+                 "3. On the renderer: runuser -u kdash -- /opt/kindle-dash/kdash.py spotify-auth, open the link, "
+                 "log in, paste back the address you land on"]
+        y = 120
+        for i, st in enumerate(steps):
+            y = text_block(c, st, "bold" if i == 0 else "regular", (24, 22, 20), M, W - M, y, 4) + 18
+        return
+    p, err = safe(get_spotify, c.cfg)
+    tr = (p or {}).get("track")
+    if not tr:
+        title(c, "Now playing", "Spotify")
+        music_note(d, W / 2, H * 0.38, 160)
+        tx(c, (W / 2, H * 0.38 + 150), "Nothing playing", "bold", 40, anchor="ms")
+        tx(c, (W / 2, H * 0.38 + 195), f"Spotify: {err}" if err else "Start something on any device",
+           "regular", 22, 90, "ms", maxw=W - 2 * M)
+        return
+    active, playing = p["active"], p["playing"]
+    where = f"on {p['device']}" if active and p.get("device") else ("Not playing" if not active else "")
+    title(c, "Now playing" if active else "Last played", where)
+
+    pos = p.get("progress", 0) + (int((time.time() - p["t"]) * 1000) if playing else 0)
+    dur = tr.get("duration") or 0
+    pos = min(pos, dur) if dur else pos
+
+    if c.land:
+        size = H - 170
+        cover(c, tr.get("art"), M, 78, size)
+        x0, x1 = M + size + 28, W - M
+        y = text_block(c, tr["title"], "bold", (34, 30, 26, 22), x0, x1, 78 + 34, 4)
+        y = text_block(c, tr.get("artists", ""), "regular", (24, 21, 19), x0, x1, y + 10, 2, 40)
+        text_block(c, tr.get("album", ""), "serif", (20, 18), x0, x1, y + 6, 2, 100)
+        bar_y = 78 + size - 46
+    else:
+        size = min(W - 2 * M, H - 400)
+        x0, x1 = M, W - M
+        cover(c, tr.get("art"), (W - size) / 2, 78, size)
+        y = text_block(c, tr["title"], "bold", (36, 32, 28, 24), x0, x1, 78 + size + 50, 2)
+        tx(c, (x0, y + 4), tr.get("artists", ""), "regular", 24, 40, maxw=x1 - x0)
+        tx(c, (x0, y + 34), tr.get("album", ""), "serif", 20, 100, maxw=x1 - x0)
+        bar_y = H - 118
+
+    if active and dur:
+        d.rounded_rectangle([x0, bar_y, x1, bar_y + 10], radius=5, outline=0, width=2)
+        fx = x0 + (x1 - x0) * pos / dur
+        if fx > x0 + 4:
+            d.rounded_rectangle([x0, bar_y, fx, bar_y + 10], radius=5, fill=0)
+        tx(c, (x0, bar_y + 38), mmss(pos), "regular", 18, 60)
+        tx(c, (x1, bar_y + 38), mmss(dur), "regular", 18, 60, "rs")
+        play_glyph(d, (x0 + x1) / 2, bar_y + 31, 10, playing)
+    elif not active:
+        tx(c, (x0, bar_y + 20), "Nothing is playing right now", "regular", 20, 90, maxw=x1 - x0)
+    tx(c, (M, H - 58), "press: play/pause  ·  up: previous  ·  down: next  (Premium)", "regular", 14, 110,
+       maxw=W - 2 * M)
+
+
+def keys_spotify(key, ui, s, cfg) -> bool:
+    if key not in ("select", "up", "down") or not spotify_ready(cfg):
+        return False
+    if key == "select":
+        p, _ = safe(get_spotify, cfg)
+        act = "pause" if p and p.get("playing") else "play"
+    else:
+        act = "previous" if key == "up" else "next"
+    ui["toast"] = spotify_control(cfg, act)
+    return True
+
+
 # ======================================================================= sleep screen
 
 def screen_sleep(c: Ctx) -> None:
@@ -1513,6 +1646,7 @@ SCREENS = [
     ("onthisday", "On this day", screen_onthisday, None),
     ("news", "Headlines", screen_news, None),
     ("homelab", "Homelab", screen_homelab, None),
+    ("spotify", "Now playing", screen_spotify, keys_spotify),
 ]
 SCREEN_IDS = [s[0] for s in SCREENS]
 SCREEN_BY_ID = {s[0]: s for s in SCREENS}

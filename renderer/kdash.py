@@ -7,6 +7,7 @@ Commands:
   kdash.py timer add NAME DUR    start a timer, e.g. `timer add Laundry 45m`, `timer add Tea 4m30s`
   kdash.py timer list
   kdash.py timer clear [NAME]    remove timers with that name, or all of them
+  kdash.py spotify-auth          connect Spotify once for the Now playing screen (needs [spotify] in config.toml)
 
 The Kindle runs kindle/keys.sh, which turns button presses into GET /key?k=NAME requests.
 Each request returns the new frame as a PNG (headers say partial/full refresh, or an action).
@@ -29,15 +30,16 @@ import traceback
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from PIL import Image, ImageDraw, ImageOps
 
 from kdcore import (HOME, LOCK, MAX_TIMERS, ORIENT_LABELS, ORIENTATIONS, PRESET_CHOICES, PRESET_MAX, PRESET_MIN,
-                    PUSH_LOCK, SLEEP_CHOICES, THEME_LABELS, THEMES, active_timers, add_timer, alert, board_poll,
-                    clear_timers, fit, fmt_left, font, get_homelab, get_weather, is_dark, load_config, new_topic,
-                    ntfy_send, parse_duration, pomo_tick, read_json, safe, save_setting, settings, short_time,
-                    ui_state, write_json, zip_lookup)
+                    PUSH_LOCK, SLEEP_CHOICES, SPOTIFY_REDIRECT, SPOTIFY_SCOPES, THEME_LABELS, THEMES, active_timers,
+                    add_timer, alert, board_poll, clear_timers, fit, fmt_left, font, get_homelab, get_spotify,
+                    get_weather, is_dark, load_config, new_topic, ntfy_send, parse_duration, pomo_tick, read_json,
+                    safe, save_setting, settings, short_time, spotify_ready, spotify_token_request, ui_state,
+                    write_json, zip_lookup)
 from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, screen_sleep, tx
 
 def posix_tz() -> str:
@@ -710,8 +712,10 @@ def wake(now: datetime, toast: str | None = None) -> None:
 
 
 def watch_loop(cfg: dict) -> None:
-    """Every 5 s: finished timers and pomodoro phases (alert + wake + full push); every 30 s: board notes."""
-    last_board = 0.0
+    """Every 5 s: finished timers and pomodoro phases (alert + wake + full push); every 30 s: board notes;
+    while Now playing is on screen, Spotify every poll_seconds (push when the track or play state changes)."""
+    last_board = last_sp = 0.0
+    sp_sig = None
     while True:
         time.sleep(5)
         try:
@@ -767,6 +771,19 @@ def watch_loop(cfg: dict) -> None:
             if events:
                 wake(now, events[-1])
                 push(cfg, "full")
+            if spotify_ready(cfg) and time.time() - last_sp >= max(5, int(cfg["spotify"].get("poll_seconds", 10))):
+                ui = ui_state()
+                if (ui["mode"] == "dash" and not ui.get("asleep") and ui["screen"] == "spotify"
+                        and not any(ui.get(k) for k in ("menu", "browse", "edit", "alert"))):
+                    last_sp = time.time()
+                    p, _ = safe(get_spotify, cfg)
+                    if p:
+                        sig = (p["active"], p["playing"], (p.get("track") or {}).get("id"))
+                        if sp_sig and sig != sp_sig:
+                            push(cfg, "full" if sig[2] != sp_sig[2] else "partial")
+                        sp_sig = sig
+                else:
+                    sp_sig = None
         except Exception as e:
             print(f"{datetime.now():%H:%M:%S} watcher: {e}", file=sys.stderr, flush=True)
 
@@ -888,6 +905,32 @@ def timers_cmd(args: list[str]) -> None:
     raise SystemExit(__doc__)
 
 
+def spotify_auth() -> None:
+    """One-time login: print the authorize link, take the redirected address back, store the refresh token."""
+    cfg = load_config()
+    sp = cfg["spotify"]
+    if not (sp.get("client_id") and sp.get("client_secret")):
+        raise SystemExit("Add [spotify] client_id and client_secret to config.toml first "
+                         "(create an app at https://developer.spotify.com/dashboard).")
+    redirect = sp.get("redirect_uri", SPOTIFY_REDIRECT)
+    print(f"In the Spotify app's settings, add this Redirect URI: {redirect}\n\nThen open this link and log in:\n")
+    print("https://accounts.spotify.com/authorize?" + urlencode({
+        "client_id": sp["client_id"], "response_type": "code", "redirect_uri": redirect, "scope": SPOTIFY_SCOPES}))
+    print("\nThe browser then lands on a page that won't load. Copy that whole address from the address bar.")
+    got = input("Paste it here: ").strip()
+    q = parse_qs(urlparse(got).query)
+    if "error" in q:
+        raise SystemExit(f"Spotify said: {q['error'][0]}")
+    code = (q.get("code") or [got if "://" not in got else ""])[0]
+    if not code:
+        raise SystemExit("No ?code= in that address.")
+    spotify_token_request(cfg, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect})
+    p, err = safe(get_spotify, cfg)
+    track = (p or {}).get("track")
+    print("Connected." + (f" Now playing: {track['title']} – {track['artists']}" if track else
+                          f" ({err})" if err else " Nothing playing right now."))
+
+
 def main(argv: list[str]) -> None:
     if not argv:
         raise SystemExit(__doc__)
@@ -918,6 +961,8 @@ def main(argv: list[str]) -> None:
         push(load_config(), rest[0] if rest else "full")
     elif cmd == "timer":
         timers_cmd(rest)
+    elif cmd == "spotify-auth":
+        spotify_auth()
     else:
         raise SystemExit(__doc__)
 

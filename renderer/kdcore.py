@@ -5,6 +5,7 @@ a read-modify-write could race (key presses run in HTTP threads, watchers in the
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -22,7 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
-from PIL import ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 HOME = Path(os.environ.get("KDASH_HOME", Path(__file__).resolve().parent))
 STATE = HOME / "state"
@@ -65,7 +66,7 @@ def load_config() -> dict:
     path = HOME / "config.toml"
     cfg = tomllib.loads(path.read_text()) if path.exists() else {}
     for k in ("kindle", "weather", "display", "server", "ntfy", "calendar", "homelab", "news",
-              "habits", "tally", "worldclock", "pomodoro", "board"):
+              "habits", "tally", "worldclock", "pomodoro", "board", "spotify"):
         cfg.setdefault(k, {})
     return cfg
 
@@ -504,6 +505,142 @@ def get_agenda(cfg: dict, now: datetime) -> list[dict] | None:
             evs += parse_ics(r.text, lo, hi)
         return sorted(evs, key=lambda x: x["start"])
     return cached("agenda", [urls, lo.isoformat()], 900, fetch)
+
+
+# ---- spotify (now playing)
+
+SPOTIFY_API = "https://api.spotify.com/v1"
+SPOTIFY_SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
+SPOTIFY_REDIRECT = "http://127.0.0.1:8888/callback"   # register exactly this in the Spotify app's settings
+SPOTIFY_LOCK = threading.Lock()                       # one token refresh at a time (kept off LOCK: it's network)
+
+
+def spotify_ready(cfg: dict) -> bool:
+    sp = cfg["spotify"]
+    return bool(sp.get("client_id") and sp.get("client_secret") and read_json("spotify.json", {}).get("refresh_token"))
+
+
+def spotify_token_request(cfg: dict, data: dict) -> dict:
+    sp = cfg["spotify"]
+    r = requests.post("https://accounts.spotify.com/api/token", headers=UA, timeout=10, data=data,
+                      auth=(sp["client_id"], sp["client_secret"]))
+    if r.status_code >= 400:
+        raise RuntimeError(f"Spotify login failed: {r.text[:80]}")
+    j = r.json()
+    tok = read_json("spotify.json", {})
+    tok.update(access_token=j["access_token"], expires=time.time() + int(j.get("expires_in", 3600)))
+    if j.get("refresh_token"):
+        tok["refresh_token"] = j["refresh_token"]
+    write_json("spotify.json", tok)
+    return tok
+
+
+def _spotify_token(cfg: dict) -> str:
+    with SPOTIFY_LOCK:
+        tok = read_json("spotify.json", {})
+        if tok.get("access_token") and tok.get("expires", 0) > time.time() + 60:
+            return tok["access_token"]
+        if not tok.get("refresh_token"):
+            raise RuntimeError("not connected: run kdash.py spotify-auth")
+        return spotify_token_request(cfg, {"grant_type": "refresh_token",
+                                           "refresh_token": tok["refresh_token"]})["access_token"]
+
+
+def _spotify_call(cfg: dict, method: str, path: str, **kw) -> requests.Response:
+    r = requests.request(method, SPOTIFY_API + path, timeout=8, **kw,
+                         headers={**UA, "Authorization": f"Bearer {_spotify_token(cfg)}"})
+    if r.status_code == 401:                     # token revoked early: refresh once and retry
+        tok = read_json("spotify.json", {})
+        tok["expires"] = 0
+        write_json("spotify.json", tok)
+        r = requests.request(method, SPOTIFY_API + path, timeout=8, **kw,
+                             headers={**UA, "Authorization": f"Bearer {_spotify_token(cfg)}"})
+    return r
+
+
+def _spotify_item(j: dict) -> dict | None:
+    it = j.get("item")
+    if not it:
+        return {"id": "ad", "title": "Advertisement", "artists": "", "album": "", "art": None, "duration": 0,
+                "kind": "ad"} if j.get("currently_playing_type") == "ad" else None
+    if it.get("type") == "episode":
+        show = it.get("show") or {}
+        images, artists, album = it.get("images") or show.get("images") or [], show.get("publisher", ""), show.get("name", "")
+    else:
+        images = (it.get("album") or {}).get("images") or []
+        artists = ", ".join(a["name"] for a in it.get("artists", []))
+        album = (it.get("album") or {}).get("name", "")
+    return {"id": it.get("id") or it.get("uri") or it.get("name"), "title": it.get("name", ""), "artists": artists,
+            "album": album, "art": images[0]["url"] if images else None, "duration": int(it.get("duration_ms") or 0),
+            "kind": it.get("type", "track")}
+
+
+def get_spotify(cfg: dict) -> dict:
+    """The player state: {"t", "playing", "track", "progress", "device", ...}; "track" is the last one played
+    when nothing is active (Spotify answers 204 then). "t" is when it was fetched, to move the progress bar on."""
+    if not spotify_ready(cfg):
+        raise RuntimeError("not connected")
+
+    def fetch():
+        r = _spotify_call(cfg, "GET", "/me/player", params={"additional_types": "episode"})
+        if r.status_code == 204 or not r.content:
+            return {"t": time.time(), "active": False, "playing": False, "track": read_json("spotify_last.json", None)}
+        r.raise_for_status()
+        j = r.json()
+        track = _spotify_item(j)
+        if track and track["kind"] != "ad":
+            write_json("spotify_last.json", track)
+        dev = j.get("device") or {}
+        return {"t": time.time(), "active": True, "playing": bool(j.get("is_playing")),
+                "track": track or read_json("spotify_last.json", None), "progress": int(j.get("progress_ms") or 0),
+                "device": dev.get("name", ""), "device_type": dev.get("type", ""), "volume": dev.get("volume_percent"),
+                "shuffle": bool(j.get("shuffle_state")), "repeat": j.get("repeat_state", "off")}
+    return cached("spotify", "player", max(5, int(cfg["spotify"].get("poll_seconds", 10))) - 1, fetch)
+
+
+def spotify_control(cfg: dict, action: str) -> str:
+    """play / pause / next / previous. Returns a toast. Needs Spotify Premium (403 otherwise)."""
+    method, path = {"play": ("PUT", "/me/player/play"), "pause": ("PUT", "/me/player/pause"),
+                    "next": ("POST", "/me/player/next"), "previous": ("POST", "/me/player/previous")}[action]
+    try:
+        r = _spotify_call(cfg, method, path)
+    except Exception as e:
+        return f"Spotify: {str(e)[:40]}"
+    if r.status_code == 403:
+        return "Playback control needs Spotify Premium"
+    if r.status_code == 404:
+        return "No active Spotify device"
+    if r.status_code >= 400:
+        return f"Spotify error {r.status_code}"
+    c = read_json("cache_spotify.json", {})
+    if action in ("play", "pause") and c.get("data"):   # show it at once; Spotify lags a moment
+        d = c["data"]
+        if d.get("playing") and action == "pause":
+            d["progress"] = d.get("progress", 0) + int((time.time() - d["t"]) * 1000)
+        d.update(playing=action == "play", t=time.time())
+        c["t"] = time.time()
+    else:                                              # next/previous: refetch after Spotify catches up
+        time.sleep(0.6)
+        c["t"] = 0
+    write_json("cache_spotify.json", c)
+    return {"play": "Playing", "pause": "Paused", "next": "Next track", "previous": "Previous track"}[action]
+
+
+ART_SIZE = 640
+
+
+def spotify_art(url: str):
+    """Cover art as a grayscale image (cached on disk, one cover at a time)."""
+    meta, path = read_json("spotify_art.json", {}), STATE / "spotify_art.png"
+    if meta.get("url") != url or not path.exists():
+        r = requests.get(url, headers=UA, timeout=10)
+        r.raise_for_status()
+        img = Image.open(io.BytesIO(r.content)).convert("L")
+        img.thumbnail((ART_SIZE, ART_SIZE))
+        STATE.mkdir(parents=True, exist_ok=True)
+        img.save(path)
+        write_json("spotify_art.json", {"url": url})
+    return Image.open(path).convert("L")
 
 
 # ---- homelab

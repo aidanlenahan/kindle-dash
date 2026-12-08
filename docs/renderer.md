@@ -46,7 +46,7 @@ the flash; Back dismisses the alert box. In landscape the 5-way follows the scre
 Key codes: pgback (upper buttons) 193 (left) / 109 (right), pgfwd (lower buttons) 104 (left) / 191 (right), home 102, back 158, menu 139,
 kbd 29, up 103, down 108, left 105, right 106, press 194.
 
-## Screens (22, each in portrait and landscape)
+## Screens (23, each in portrait and landscape)
 | # | Screen | What it shows | Data |
 |---|---|---|---|
 | 1 | Home | date, big clock, weather, hourly strip, timers | Open-Meteo |
@@ -71,6 +71,7 @@ kbd 29, up 103, down 108, left 105, right 106, press 194.
 | 20 | On this day | Wikipedia's featured article and today's historical events | Wikipedia (no key) |
 | 21 | Headlines | latest headlines from RSS feeds | `[news]` feeds (BBC World, NPR default) |
 | 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
+| 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown, redrawn when the track changes | `[spotify]` + `kdash.py spotify-auth` |
 
 **Timers:** at most 4 at once (the grid greys out when full); the same preset can run more than once.
 5-way up from the grid selects a timer: **Back** stops it (or dismisses a finished one), **Keyboard**
@@ -156,7 +157,7 @@ Personal values live in git-ignored files, each with a `.example` copy to start 
 | `deploy.env` | SSH targets for `deploy.sh` (`KINDLE=root@...`, `RENDERER=root@...`) |
 | `kindle/kdash.conf` | the renderer's URL for `keys.sh` (copied to `/mnt/us/kdash/kdash.conf`) |
 | `renderer/config.toml` | the renderer's config (lives at `/opt/kindle-dash/config.toml`) |
-| `PLAN.md` | your own progress notes (start from `PLAN.example.md`) |
+| `PLAN.md` | your own progress notes (not in git) |
 
 ```
 sh deploy.sh            # renderer + Kindle
