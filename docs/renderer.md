@@ -30,7 +30,7 @@ Kindle 4 (KINDLE_IP)                            kindle-renderer (RENDERER_IP)
 ## Buttons
 | Button | Screens | Menu | Screen browser | ZIP editor |
 |---|---|---|---|---|
-| Page buttons (top = back, bottom = forward, both sides) | previous / next screen | previous / next menu page | previous / next page of 9 | – |
+| Page buttons (portrait: upper = back, lower = forward; landscape: left side = forward, right side = back) | previous / next screen | previous / next menu page | previous / next page of 9 | – |
 | 5-way left / right | previous / next screen (unless the screen uses them) | back / enter | move | move cursor |
 | 5-way up / down | used by interactive screens | move selection | move | change digit |
 | 5-way press | used by interactive screens | select | open the screen | save, looks up the ZIP |
@@ -43,7 +43,8 @@ On the sleep screen, any button only wakes the dashboard. While a timer alert fl
 the flash; Back dismisses the alert box. In landscape the 5-way follows the screen
 (pushing toward what's now "up" on screen moves up).
 
-Key codes: pgback (upper buttons) 193 (left) / 109 (right), pgfwd (lower buttons) 104 (left) / 191 (right), home 102, back 158, menu 139,
+Key codes (Kindle upright): page buttons 193 upper left, 109 upper right, 104 lower left, 191 lower right
+(keys.sh sends them as `pg_ul`/`pg_ur`/`pg_ll`/`pg_lr` and the renderer picks the direction by orientation), home 102, back 158, menu 139,
 kbd 29, up 103, down 108, left 105, right 106, press 194.
 
 ## Screens (23, each in portrait and landscape)
@@ -71,7 +72,7 @@ kbd 29, up 103, down 108, left 105, right 106, press 194.
 | 20 | On this day | Wikipedia's featured article and today's historical events | Wikipedia (no key) |
 | 21 | Headlines | latest headlines from RSS feeds | `[news]` feeds (BBC World, NPR default) |
 | 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
-| 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown, redrawn when the track changes | `[spotify]` + `kdash.py spotify-auth` |
+| 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown; redrawn when the track, play state, shuffle, repeat or volume changes, and every 30 s while playing so the progress bar moves. Shows shuffle / repeat / volume | `[spotify]` + `kdash spotify-auth` |
 
 **Timers:** at most 4 at once (the grid greys out when full); the same preset can run more than once.
 5-way up from the grid selects a timer: **Back** stops it (or dismisses a finished one), **Keyboard**
@@ -140,10 +141,12 @@ renderer comes back, its next push sees the marker, and it redraws in full.
 ZIP codes are looked up with zippopotam.us (no key), then weather comes from Open-Meteo for those coordinates.
 
 ## Operating it (on kindle-renderer, as root)
+`kdash` is `/usr/local/bin/kdash` (installed by `deploy.sh`): it runs `kdash.py` as the kdash user.
 ```
 systemctl status kindle-dash                  # key server + minute pusher
 journalctl -u kindle-dash -f                  # live key presses / push errors
 systemctl stop kindle-dash                    # pause (the Kindle keeps the last frame)
+kdash spotify-auth                            # connect Spotify once (Now playing screen)
 kdash timer add Laundry 45m                   # timers: add NAME DURATION | list | clear [NAME]
 kdash render /tmp/x.png weather [menu|zip|browse] [land]   # preview a screen without the Kindle
 ```

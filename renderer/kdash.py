@@ -62,6 +62,12 @@ HOME_HINT = "Press Home on your favorite screen to make it the Home button"
 REMAP = {"land_left": {"up": "right", "right": "down", "down": "left", "left": "up"},
          "land_right": {"up": "left", "left": "down", "down": "right", "right": "up"}}
 
+# Page buttons, as keys.sh names them by where they sit with the Kindle upright (u/l = upper/lower,
+# l/r = left/right side). Portrait: upper = back, lower = forward. Landscape: the buttons end up on the
+# top and bottom edges, so they go by side instead: left side = forward, right side = back.
+PAGE_KEYS = {"pg_ul": ("pgback", "pgfwd"), "pg_ll": ("pgfwd", "pgfwd"),
+             "pg_ur": ("pgback", "pgback"), "pg_lr": ("pgfwd", "pgback")}
+
 
 def dims(s: dict) -> tuple[int, int]:
     return (800, 600) if s["orientation"] != "portrait" else (600, 800)
@@ -439,6 +445,8 @@ def handle_key(key: str, cfg: dict) -> tuple[dict, str | None, str]:
     ui = ui_state()
     s = settings(cfg)
     action, refresh = None, "partial"
+    if key in PAGE_KEYS:
+        key = PAGE_KEYS[key][s["orientation"] != "portrait"]
     key = REMAP.get(s["orientation"], {}).get(key, key)
 
     ui["last_key"] = datetime.now().isoformat(timespec="seconds")
@@ -714,7 +722,7 @@ def wake(now: datetime, toast: str | None = None) -> None:
 def watch_loop(cfg: dict) -> None:
     """Every 5 s: finished timers and pomodoro phases (alert + wake + full push); every 30 s: board notes;
     while Now playing is on screen, Spotify every poll_seconds (push when the track or play state changes)."""
-    last_board = last_sp = 0.0
+    last_board = last_sp = sp_push = 0.0
     sp_sig = None
     while True:
         time.sleep(5)
@@ -778,9 +786,14 @@ def watch_loop(cfg: dict) -> None:
                     last_sp = time.time()
                     p, _ = safe(get_spotify, cfg)
                     if p:
-                        sig = (p["active"], p["playing"], (p.get("track") or {}).get("id"))
+                        sig = (p["active"], p["playing"], (p.get("track") or {}).get("id"), p.get("device"),
+                               p.get("shuffle"), p.get("repeat"), p.get("volume"))
                         if sp_sig and sig != sp_sig:
                             push(cfg, "full" if sig[2] != sp_sig[2] else "partial")
+                            sp_push = time.time()
+                        elif p["playing"] and time.time() - sp_push >= 30:   # move the progress bar along
+                            push(cfg, "partial")
+                            sp_push = time.time()
                         sp_sig = sig
                 else:
                     sp_sig = None

@@ -1,0 +1,4 @@
+#!/bin/sh
+# `kdash ...` on the renderer: runs kdash.py as the service user (installed to /usr/local/bin by deploy.sh).
+cd /opt/kindle-dash || exit 1
+exec runuser -u kdash -- env KDASH_HOME=/opt/kindle-dash python3 /opt/kindle-dash/kdash.py "$@"

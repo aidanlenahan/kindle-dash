@@ -71,7 +71,7 @@ full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghost
 [spotify]
 # Now playing screen. Once: create an app at https://developer.spotify.com/dashboard (Web API) with the
 # Redirect URI http://127.0.0.1:8888/callback, fill these in, then run on the renderer:
-#   runuser -u kdash -- /opt/kindle-dash/kdash.py spotify-auth
+#   kdash spotify-auth              (as root; the kdash command runs as the kdash user)
 # Play/pause and skip from the Kindle need Spotify Premium; showing what's playing works on any account.
 # client_id = "..."
 # client_secret = "..."

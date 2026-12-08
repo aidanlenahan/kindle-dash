@@ -1538,7 +1538,7 @@ def screen_spotify(c: Ctx) -> None:
                  "1. developer.spotify.com/dashboard: create an app (Web API), redirect URI "
                  "http://127.0.0.1:8888/callback",
                  "2. Put its client_id and client_secret under [spotify] in config.toml",
-                 "3. On the renderer: runuser -u kdash -- /opt/kindle-dash/kdash.py spotify-auth, open the link, "
+                 "3. On the renderer, as root: kdash spotify-auth, open the link, "
                  "log in, paste back the address you land on"]
         y = 120
         for i, st in enumerate(steps):
@@ -1576,7 +1576,7 @@ def screen_spotify(c: Ctx) -> None:
         y = text_block(c, tr["title"], "bold", (36, 32, 28, 24), x0, x1, 78 + size + 50, 2)
         tx(c, (x0, y + 4), tr.get("artists", ""), "regular", 24, 40, maxw=x1 - x0)
         tx(c, (x0, y + 34), tr.get("album", ""), "serif", 20, 100, maxw=x1 - x0)
-        bar_y = H - 118
+        bar_y = H - 140
 
     if active and dur:
         d.rounded_rectangle([x0, bar_y, x1, bar_y + 10], radius=5, outline=0, width=2)
@@ -1588,8 +1588,23 @@ def screen_spotify(c: Ctx) -> None:
         play_glyph(d, (x0 + x1) / 2, bar_y + 31, 10, playing)
     elif not active:
         tx(c, (x0, bar_y + 20), "Nothing is playing right now", "regular", 20, 90, maxw=x1 - x0)
-    tx(c, (M, H - 58), "press: play/pause  ·  up: previous  ·  down: next  (Premium)", "regular", 14, 110,
-       maxw=W - 2 * M)
+    bits = []
+    if active:
+        if p.get("shuffle"):
+            bits.append("Shuffle")
+        if p.get("repeat") in ("context", "track"):
+            bits.append("Repeat one" if p["repeat"] == "track" else "Repeat")
+        if p.get("volume") is not None:
+            bits.append(f"Volume {p['volume']}%")
+    status = "  ·  ".join(bits)
+    sw = 0
+    if status and c.land:
+        sw = d.textlength(status, font=font("regular", 15)) + 24
+        tx(c, (W - M, H - 58), status, "regular", 15, 60, "rs")
+    elif status:                                     # portrait: its own row under the times
+        tx(c, (W / 2, bar_y + 64), status, "regular", 15, 60, "ms")
+    tx(c, (M, H - 58), "press: play/pause  ·  up/down: previous/next  (Premium)", "regular", 14, 110,
+       maxw=W - 2 * M - sw)
 
 
 def keys_spotify(key, ui, s, cfg) -> bool:

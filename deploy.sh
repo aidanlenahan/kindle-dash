@@ -7,8 +7,9 @@ cd "$(dirname "$0")"
 what=${1:-all}
 
 if [ "$what" = renderer ] || [ "$what" = all ]; then
-    tar -cf - -C renderer kdash.py kdcore.py kdscreens.py config.example.toml systemd | ssh "$RENDERER" \
+    tar -cf - -C renderer kdash.py kdcore.py kdscreens.py config.example.toml systemd bin | ssh "$RENDERER" \
         'cd /opt/kindle-dash && tar -xf - --no-same-owner && chown -R kdash:kdash . &&
+         install -m 755 bin/kdash /usr/local/bin/kdash &&
          cp systemd/kindle-dash.service /etc/systemd/system/ && systemctl daemon-reload &&
          systemctl restart kindle-dash'
     echo "renderer updated"

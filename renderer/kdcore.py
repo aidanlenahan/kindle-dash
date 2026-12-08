@@ -541,7 +541,7 @@ def _spotify_token(cfg: dict) -> str:
         if tok.get("access_token") and tok.get("expires", 0) > time.time() + 60:
             return tok["access_token"]
         if not tok.get("refresh_token"):
-            raise RuntimeError("not connected: run kdash.py spotify-auth")
+            raise RuntimeError("not connected: run kdash spotify-auth")
         return spotify_token_request(cfg, {"grant_type": "refresh_token",
                                            "refresh_token": tok["refresh_token"]})["access_token"]
 
