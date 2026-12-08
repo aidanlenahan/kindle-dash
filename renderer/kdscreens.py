@@ -1708,6 +1708,12 @@ def _stocks_status(qs: list[dict], now: datetime, s: dict) -> str:
         f"  ·  {short_time(now, s['clock24'])}"
 
 
+def stock_cols(land: bool, n: int) -> tuple[int, int]:
+    """(columns, rows per column) of the Stocks list: two columns only in landscape with more than 6."""
+    cols = 2 if land and n > 6 else 1
+    return cols, -(-n // cols)
+
+
 def screen_stocks(c: Ctx) -> None:
     W, H, d = c.W, c.H, c.d
     syms = c.s["stocks"]
@@ -1723,8 +1729,7 @@ def screen_stocks(c: Ctx) -> None:
     qs = get_stocks(syms)
     title(c, "Stocks", _stocks_status(qs, c.now, c.s))
     top, bottom = 76, H - 84
-    cols = 2 if c.land and len(qs) > 6 else 1
-    per = -(-len(qs) // cols)
+    cols, per = stock_cols(c.land, len(qs))
     h = min(112, (bottom - top) / per)
     cw = (W - 2 * M - 40 * (cols - 1)) / cols
     for i, q in enumerate(qs):
@@ -1734,7 +1739,8 @@ def screen_stocks(c: Ctx) -> None:
         _stock_row(c, q, x0, y0, x0 + cw, h, i == sel)
         if r < per - 1:
             d.line([x0, y0 + h - 1, x0 + cw, y0 + h - 1], fill=215, width=1)
-    tx(c, (W // 2, H - 60), "up/down: pick  ·  press: chart  ·  Menu ▸ Settings ▸ Stocks to edit the list",
+    tx(c, (W // 2, H - 60), ("5-way: pick" if cols > 1 else "up/down: pick")
+       + "  ·  press: chart  ·  Menu ▸ Settings ▸ Stocks to edit the list",
        "regular", 15, 110, "ms", maxw=W - 2 * M)
 
 
@@ -1840,12 +1846,18 @@ def keys_stocks(key, ui, s, cfg) -> bool:
             st["open"] = False                  # leaving the screen: come back to the list
             return False
         return True
+    cols, per = stock_cols(s["orientation"] != "portrait", n)
+    col = st["sel"] // per
     if key in ("up", "down"):
         st["sel"] = (st["sel"] + (1 if key == "down" else -1)) % n
     elif key == "select":
         st.update(open=True, rng=0)
+    elif key == "right" and col < cols - 1:      # into the right column, same row (or its last stock)
+        st["sel"] = min(st["sel"] + per, n - 1)
+    elif key == "left" and col > 0:              # back to the left column, same row
+        st["sel"] -= per
     else:
-        return False
+        return False                             # left column + left / right column + right: switch screens
     return True
 
 

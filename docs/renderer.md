@@ -73,7 +73,7 @@ kbd 29, up 103, down 108, left 105, right 106, press 194.
 | 21 | Headlines | latest headlines from RSS feeds | `[news]` feeds (BBC World, NPR default) |
 | 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
 | 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown; redrawn when the track, play state, shuffle, repeat or volume changes, and every 30 s while playing so the progress bar moves. Shows shuffle / repeat / volume | `[spotify]` + `kdash spotify-auth` |
-| 24 | Stocks | up to 8 tickers: price, day change, intraday sparkline (dotted = previous close). Up/down picks one, press opens its chart: 1D/5D/1M/6M/1Y/5Y (left/right), day and 52-week range, volume; up/down moves to the next stock, Back returns | Yahoo Finance chart endpoint, no key; may be delayed |
+| 24 | Stocks | up to 8 tickers: price, day change, intraday sparkline (dotted = previous close). Up/down picks one (in two columns, left/right move across; past the edge they switch screens), press opens its chart: 1D/5D/1M/6M/1Y/5Y (left/right), day and 52-week range, volume; up/down moves to the next stock, Back returns | Yahoo Finance chart endpoint, no key; may be delayed |
 
 **Timers:** at most 4 at once (the grid greys out when full); the same preset can run more than once.
 5-way up from the grid selects a timer: **Back** stops it (or dismisses a finished one), **Keyboard**
