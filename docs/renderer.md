@@ -99,8 +99,9 @@ says *Press Home on your favorite screen to make it the Home button*) · Start a
 Refresh screen · **Use as a Kindle ▸** (asks "Switch to the Kindle UI?", No / Yes; Yes restores the normal
 UI) · Restart Kindle ▸ (confirm) · Close menu.
 
-**Preview:** in landscape the Screens menu shows the selected screen on the right; in portrait, Keyboard opens a
-large preview (up/down still move through the list, press opens it, Keyboard or Back closes the preview).
+**Preview:** the Screens menu shows the selected screen on the right in landscape, and in the lower half in
+portrait (6 screens per menu page there). In portrait, Keyboard opens a larger preview (up/down still move through
+the list, press opens it, Keyboard or Back closes the preview).
 
 **Browse screens** shows live thumbnails, 9 per page (page buttons flip); press opens one, Home makes it
 the Home button, Back returns to the menu.

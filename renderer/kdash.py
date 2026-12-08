@@ -91,7 +91,8 @@ def menu_tree(s: dict) -> dict:
     return {
         "title": "Menu",
         "items": [
-            {"label": "Screens", "sub": {"title": "Screens", "kind": "screens", "items": [
+            {"label": "Screens", "sub": {"title": "Screens", "kind": "screens",
+                                         "rows": 6 if s["orientation"] == "portrait" else PAGE_ROWS, "items": [
                 {"label": "Browse screens", "act": ("browse", None), "hint": "9 at a time  ·  page buttons flip"}] + [
                 {"label": title + ("   ★ Home" if sid == fav else ""), "act": ("goto", sid), "hint": HOME_HINT}
                 for sid, title, *_ in SCREENS]}},
@@ -156,7 +157,8 @@ def menu_pages(node: dict) -> list[dict]:
     if "pages" in node:
         return node["pages"]
     items = node["items"]
-    return [{"title": node["title"], "items": items[i:i + PAGE_ROWS]} for i in range(0, max(1, len(items)), PAGE_ROWS)]
+    n = node.get("rows", PAGE_ROWS)
+    return [{"title": node["title"], "items": items[i:i + n]} for i in range(0, max(1, len(items)), n)]
 
 
 def menu_items(node: dict) -> list[dict]:
@@ -205,7 +207,7 @@ def draw_menu(c: Ctx) -> None:
     items = pages[pi]["items"]
     paged = len(pages) > 1
     screens = node.get("kind") == "screens"
-    row, fsize, top = (46, 24, 24) if c.land else (58, 28, 100)
+    row, fsize, top = (46, 24, 24) if c.land else ((44, 24, 16) if screens else (58, 28, 100))
     L, R = 20, (c.W * 0.5 if c.land and screens else c.W - 20)   # landscape Screens: preview on the right
     rows = max(len(pg["items"]) for pg in pages)
     bottom = top + 56 + 14 + row * rows + 62 + (30 if paged else 0)
@@ -219,7 +221,7 @@ def draw_menu(c: Ctx) -> None:
         y += row
     hint = items[sel - first].get("hint") or "5-way: move · press: select · Back: up a level"
     if screens and not c.land:
-        hint = "Keyboard: preview  ·  " + hint
+        hint = "Keyboard: bigger preview  ·  " + hint
     tx(c, ((L + R) / 2, bottom - (54 if paged else 24)), hint, "regular", 18 if R - L > 450 else 15, 80, "ms",
        maxw=R - L - 40)
     if paged:
@@ -232,6 +234,44 @@ def draw_menu(c: Ctx) -> None:
         elif c.ui["menu"].get("preview"):
             c.d.rectangle([0, 0, c.W, c.H - 52], fill=255)
             draw_preview(c, act, 20, 20, c.W - 20, c.H - 66, big=True)
+        else:                                        # portrait: preview in the lower half
+            draw_preview_strip(c, act, 20, bottom + 12, c.W - 20, c.H - 58)
+
+
+def draw_preview_strip(c: Ctx, act, x0: float, y0: float, x1: float, y1: float) -> None:
+    """Portrait Screens menu: the selected screen's thumbnail on the left, its name and keys on the right."""
+    d = c.d
+    d.rectangle([x0, y0, x1, y1], fill=255, outline=0, width=4)
+    sid = act[1] if act[0] == "goto" else None
+    th_h = y1 - y0 - 24
+    tx0 = x0 + 12
+    if sid:
+        th = thumb(c.cfg, c.s, c.wx, c.err, sid, c.land, c.battery, c.now)
+        tw = int(th.width * th_h / th.height)
+        d._image.paste(th.resize((tw, int(th_h)), Image.LANCZOS), (int(tx0), int(y0 + 12)))
+        d.rectangle([tx0 - 1, y0 + 11, tx0 + tw, y0 + 12 + th_h], outline=0, width=2)
+    else:
+        tw = int(th_h * 0.75)
+        for k in range(9):                          # a 3x3 grid standing for the screen browser
+            r, col = divmod(k, 3)
+            gx, gy = tx0 + col * tw / 3, y0 + 12 + r * th_h / 3
+            d.rectangle([gx + 4, gy + 4, gx + tw / 3 - 4, gy + th_h / 3 - 4], outline=0, width=2)
+    xr, w = tx0 + tw + 22, x1 - (tx0 + tw + 22) - 14
+    name = screen_title(sid) if sid else "Browse screens"
+    f = font("bold", 30)
+    y = y0 + 52
+    for line in wrap(d, name, f, w, 2):
+        d.text((xr, y), line, font=f, fill=0, anchor="ls")
+        y += 36
+    if sid and sid == c.s["home_screen"]:
+        tx(c, (xr, y), "★ Home button", "regular", 18, 60)
+        y += 28
+    y += 10
+    keys = (["press: open", "Home: make it the Home button", "Keyboard: bigger preview"] if sid
+            else ["press: live thumbnails,", "9 at a time"])
+    for k in keys:
+        tx(c, (xr, y), k, "regular", 17, 90, maxw=w)
+        y += 26
 
 
 def draw_preview(c: Ctx, act, x0: float, y0: float, x1: float, y1: float, big: bool = False) -> None:
