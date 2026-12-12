@@ -48,6 +48,27 @@ def tx(c: Ctx, xy, text: str, kind: str = "regular", size: int = 20, fill: int =
     return f
 
 
+def battery_icon(c: Ctx, x1: int, y1: int, pct, charging: bool, fill: int = 0) -> int:
+    """Battery glyph whose bottom-right is (x1, y1), with a bolt when charging. Returns its left x."""
+    w, h, nub = 24, 12, 3
+    x0, y0 = x1 - nub - w, y1 - h
+    d = c.d
+    d.rectangle([x0, y0, x0 + w, y1], outline=fill, width=2)
+    d.rectangle([x0 + w + 1, y0 + 3, x1, y1 - 3], fill=fill)
+    try:
+        lvl = max(0, min(100, int(pct)))
+    except (TypeError, ValueError):
+        lvl = 0
+    inner = int((w - 5) * lvl / 100)
+    if inner > 0:
+        d.rectangle([x0 + 3, y0 + 3, x0 + 3 + inner, y1 - 3], fill=150 if charging else fill)
+    if charging:                                   # lightning bolt over the level bar
+        cx, cy = x0 + w // 2 + 1, y0 + h // 2
+        bolt = [(cx + 2, cy - 8), (cx - 5, cy + 1), (cx - 1, cy + 1), (cx - 3, cy + 8), (cx + 5, cy - 1), (cx + 1, cy - 1)]
+        d.polygon(bolt, fill=255 if fill == 0 else 0, outline=fill)
+    return x0
+
+
 def title(c: Ctx, text: str, right: str = "") -> None:
     if right:
         tx(c, (c.W - M, 50), right, "regular", 18, 90, "rs")
@@ -2050,7 +2071,7 @@ def screen_sleep(c: Ctx) -> None:
     tx(c, (cx, cy + 250), "Press any button to wake", "regular", 26, anchor="ms")
     power = read_json("kindle.json", {})
     if c.battery:
-        tx(c, (cx, H - 40), f"Battery {c.battery}%" + ("  ·  plugged in" if power.get("plugged") else ""), "regular", 18,
+        tx(c, (cx, H - 40), f"Battery {c.battery}%" + ("  ·  charging" if power.get("plugged") else ""), "regular", 18,
            110, "ms")
 
 

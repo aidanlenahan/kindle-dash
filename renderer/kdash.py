@@ -40,7 +40,7 @@ from kdcore import (HOME, LOCK, MAX_TIMERS, ORIENT_LABELS, ORIENTATIONS, PRESET_
                     get_weather, is_dark, load_config, new_topic, ntfy_send, parse_duration, pomo_tick, read_json,
                     safe, save_setting, settings, short_time, spotify_ready, wrap, spotify_token_request, ui_state,
                     write_json, zip_lookup)
-from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, screen_sleep, tx
+from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, battery_icon, screen_sleep, tx
 
 def posix_tz() -> str:
     """The renderer's time zone as a POSIX TZ string (last line of the zoneinfo file), for the Kindle."""
@@ -498,10 +498,14 @@ def page_dots(c: Ctx, idx: int) -> None:
 
 
 def footer(c: Ctx, toast: str | None) -> None:
-    right = short_time(c.now, c.s["clock24"]) + (f"  ·  {c.battery}%" if c.battery else "")
     if toast:
-        tx(c, (M, c.H - 10), toast, "bold", 16, maxw=c.W - 2 * M - 140)
-    tx(c, (c.W - M, c.H - 10), right, "regular", 15, 110, "rs")
+        tx(c, (M, c.H - 10), toast, "bold", 16, maxw=c.W - 2 * M - 160)
+    x, y = c.W - M, c.H - 10
+    if c.battery:                            # "8:51 AM  [battery] 87%", with a bolt while charging
+        f = tx(c, (x, y), f"{c.battery}%", "regular", 15, 110, "rs")
+        x -= int(c.d.textlength(f"{c.battery}%", font=f)) + 5
+        x = battery_icon(c, x, y, c.battery, read_json("kindle.json", {}).get("plugged", False), 110) - 10
+    tx(c, (x, y), short_time(c.now, c.s["clock24"]), "regular", 15, 110, "rs")
 
 
 def draw_screen(cfg, s, wx, err, ui, battery, sid, now) -> Image.Image:
