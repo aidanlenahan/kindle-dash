@@ -40,7 +40,10 @@ from kdcore import (HOME, LOCK, MAX_TIMERS, ORIENT_LABELS, ORIENTATIONS, PRESET_
                     get_weather, is_dark, load_config, new_topic, ntfy_send, parse_duration, pomo_tick, read_json,
                     safe, save_setting, settings, short_time, spotify_ready, wrap, spotify_token_request, ui_state,
                     write_json, zip_lookup)
-from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, battery_icon, screen_sleep, tx
+import kdcore
+from kdcore import (ARTICLE_SIZES, LOW_BATTERY, QUIET_CHOICES, QUIET_IDLE, age_text, battery_check, in_quiet,
+                    quiet_label, stale_sources)
+from kdscreens import M, SCREEN_BY_ID, SCREEN_IDS, SCREENS, Ctx, battery_icon, screen_sleep, tx, wifi_icon
 
 def posix_tz() -> str:
     """The renderer's time zone as a POSIX TZ string (last line of the zoneinfo file), for the Kindle."""
@@ -119,6 +122,10 @@ def menu_tree(s: dict) -> dict:
                  "hint": "Idle time before the sleep screen · any button wakes"},
                 {"label": f"Sleep when plugged in: {sleep_label(s['sleep_plugged'])}", "act": ("sleep", "sleep_plugged"),
                  "hint": "Idle time before the sleep screen · any button wakes"},
+                {"label": f"Quiet hours: {quiet_label(s['quiet'], s['clock24'])}", "act": ("quiet", None),
+                 "hint": f"Sleeps overnight · a button wakes it for {QUIET_IDLE} min"},
+                {"label": f"Article text: {s['article_size'].capitalize()}", "act": ("articlesize", None),
+                 "hint": "Headlines reading view"},
             ]}] + [{"title": f"Timer presets ({npre} of {PRESET_MAX})", "items": [
                 {"label": f"{'☑' if m in s['presets'] else '☐'}  {m} minute{'s' if m != 1 else ''}", "act": ("preset", m),
                  "hint": f"Pick {PRESET_MIN} to {PRESET_MAX}  ·  press to show or hide on the Timers screen"}
@@ -497,15 +504,29 @@ def page_dots(c: Ctx, idx: int) -> None:
         c.d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=0 if i == idx else 255, outline=0, width=1 if i != idx else 2)
 
 
-def footer(c: Ctx, toast: str | None) -> None:
-    if toast:
-        tx(c, (M, c.H - 10), toast, "bold", 16, maxw=c.W - 2 * M - 160)
+def footer(c: Ctx, toast: str | None, stale: list | None = None) -> None:
+    """Bottom line: toast or warning on the left; "8:51 AM  [wifi] [battery] 87%" on the right."""
+    k = read_json("kindle.json", {})
+    plugged = k.get("plugged", False)
+    low = bool(c.battery and str(c.battery).isdigit() and int(c.battery) <= LOW_BATTERY and not plugged)
     x, y = c.W - M, c.H - 10
-    if c.battery:                            # "8:51 AM  [battery] 87%", with a bolt while charging
-        f = tx(c, (x, y), f"{c.battery}%", "regular", 15, 110, "rs")
+    if c.battery:                            # battery: a bolt while charging, black when low
+        shade = 0 if low else 110
+        f = tx(c, (x, y), f"{c.battery}%", "bold" if low else "regular", 15, shade, "rs")
         x -= int(c.d.textlength(f"{c.battery}%", font=f)) + 5
-        x = battery_icon(c, x, y, c.battery, read_json("kindle.json", {}).get("plugged", False), 110) - 10
-    tx(c, (x, y), short_time(c.now, c.s["clock24"]), "regular", 15, 110, "rs")
+        x = battery_icon(c, x, y, c.battery, plugged, shade) - 8
+    if k.get("wifi") is not None:
+        x = wifi_icon(c, x, y, k["wifi"], 110) - 10
+    f = tx(c, (x, y), short_time(c.now, c.s["clock24"]), "regular", 15, 110, "rs")
+    x -= int(c.d.textlength(short_time(c.now, c.s["clock24"]), font=f))
+    room = x - M - 16
+    if toast:
+        tx(c, (M, y), toast, "bold", 16, maxw=room)
+    elif low:
+        tx(c, (M, y), "Battery low: plug in the Kindle", "bold", 15, maxw=room)
+    elif stale:
+        names = ", ".join(n for n, _ in stale)
+        tx(c, (M, y), f"⚠ {names}: can't update ({age_text(stale[0][1])} old)", "bold", 14, 60, maxw=room)
 
 
 def draw_screen(cfg, s, wx, err, ui, battery, sid, now) -> Image.Image:
@@ -521,10 +542,27 @@ def draw_screen(cfg, s, wx, err, ui, battery, sid, now) -> Image.Image:
     return img
 
 
+class Tracked(dict):
+    """The weather dict, noting whether the screen being drawn read it (for the out-of-date warning)."""
+    used = False
+
+    def __getitem__(self, k):
+        self.used = True
+        return super().__getitem__(k)
+
+    def get(self, k, default=None):
+        self.used = True
+        return super().get(k, default)
+
+
 def render_logical(cfg: dict, ui: dict, battery: str | None = None) -> Image.Image:
     s = settings(cfg)
     now = datetime.now()
+    kdcore.SEEN = {}
     wx, err = safe(get_weather, s)
+    wx_seen = kdcore.SEEN.pop("weather", None)
+    if wx is not None:
+        wx = Tracked(wx)
     W, H = dims(s)
     if ui.get("asleep"):
         img = Image.new("L", (W, H), 255)
@@ -532,9 +570,13 @@ def render_logical(cfg: dict, ui: dict, battery: str | None = None) -> Image.Ima
     else:
         sid = ui["screen"] if ui["screen"] in SCREEN_BY_ID else "home"
         img = draw_screen(cfg, s, wx, err, ui, battery, sid, now)
+        seen = dict(kdcore.SEEN or {})
+        if wx_seen and getattr(wx, "used", False):
+            seen["weather"] = wx_seen
+        kdcore.SEEN = None
         c = Ctx(ImageDraw.Draw(img), W, H, now, s, wx, err, ui, cfg, battery)
         page_dots(c, SCREEN_IDS.index(sid))
-        footer(c, ui.pop("toast", None))
+        footer(c, ui.pop("toast", None), stale_sources(seen))
         if ui.get("edit") and ui["edit"].get("kind") == "ticker":
             draw_ticker_editor(c)
         elif ui.get("edit"):
@@ -545,6 +587,7 @@ def render_logical(cfg: dict, ui: dict, battery: str | None = None) -> Image.Ima
             draw_menu(c)
         if ui.get("alert"):
             draw_alert(c)
+    kdcore.SEEN = None
     if is_dark(s, wx, now):
         img = ImageOps.invert(img)
     return img
@@ -820,7 +863,14 @@ def menu_action(act, ui, s, cfg, m) -> tuple[str, str | None]:
     elif kind == "reboot":
         action = "reboot"
     elif kind == "sleepnow":                 # stays asleep even with the idle timeout set to never
-        ui.update(asleep=True, sleep_now=True, edit=None, browse=None)
+        ui.update(asleep=True, sleep_now=True, quiet_sleep=False, edit=None, browse=None)
+    elif kind == "quiet":
+        save_setting(quiet=QUIET_CHOICES[(QUIET_CHOICES.index(s["quiet"]) + 1) % len(QUIET_CHOICES)])
+        close = False
+    elif kind == "articlesize":
+        sizes = list(ARTICLE_SIZES)
+        save_setting(article_size=sizes[(sizes.index(s["article_size"]) + 1) % len(sizes)])
+        close = False
     if close:
         ui["menu"] = None
         refresh = "full"
@@ -847,7 +897,7 @@ def _push(cfg: dict, refresh: str) -> None:
         ui = ui_state()
         if refresh == "ensure" or ui["mode"] == "kindle":
             res = subprocess.run(ssh_cmd(cfg, show_cmd(cfg, "ensure")), capture_output=True, timeout=30)
-            save_power(res.stdout)
+            save_power(res.stdout, cfg)
             if b"kdash-redraw" in res.stdout and ui["mode"] == "dash":   # offline clock was up: redraw
                 _push(cfg, "full")
             return
@@ -858,7 +908,7 @@ def _push(cfg: dict, refresh: str) -> None:
                          input=data, capture_output=True, timeout=40)
     if res.returncode != 0:
         raise RuntimeError(f"push failed ({res.returncode}): {res.stderr.decode(errors='replace').strip()[-200:]}")
-    save_power(res.stdout)
+    save_power(res.stdout, cfg)
 
 
 def show_cmd(cfg: dict, mode: str) -> str:
@@ -889,16 +939,21 @@ def push_alert(cfg: dict, fired: list[dict], now: datetime) -> None:
                              input=buf.getvalue(), capture_output=True, timeout=40)
         if res.returncode != 0:
             raise RuntimeError(f"alert push failed: {res.stderr.decode(errors='replace').strip()[-200:]}")
-        save_power(res.stdout)
+        save_power(res.stdout, cfg)
 
 
-def save_power(out: bytes) -> None:
-    """show.sh prints `kdash-power CAPACITY PLUGGED`; keep it for the footer and the screen timeout."""
+def save_power(out: bytes, cfg: dict | None = None) -> None:
+    """show.sh prints `kdash-power CAPACITY PLUGGED [WIFI-QUALITY]`; keep it for the footer and the screen
+    timeout, and send the low-battery alert."""
     for line in out.decode(errors="replace").splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[0] == "kdash-power" and parts[1].isdigit():
-            write_json("kindle.json", {"battery": parts[1], "plugged": parts[2] == "1",
+        if len(parts) in (3, 4) and parts[0] == "kdash-power" and parts[1].isdigit():
+            plugged = parts[2] == "1"
+            write_json("kindle.json", {"battery": parts[1], "plugged": plugged,
+                                       "wifi": int(parts[3]) if len(parts) == 4 and parts[3].isdigit() else None,
                                        "seen": datetime.now().isoformat(timespec="seconds")})
+            if cfg:
+                battery_check(cfg, parts[1], plugged)
 
 
 def wake(now: datetime, toast: str | None = None) -> None:
@@ -1010,13 +1065,20 @@ def minute_loop(cfg: dict) -> None:
             timeout = s["sleep_plugged"] if plugged else s["sleep_battery"]
             idle = (now - datetime.fromisoformat(ui["last_key"])).total_seconds()
             mode = "full" if full else "partial"
+            quiet = in_quiet(s, now)
             if ui["mode"] == "dash" and ui["asleep"]:
-                if timeout or ui.get("sleep_now"):
+                if ui.get("quiet_sleep") and not quiet:          # quiet hours over: good morning
+                    ui.update(asleep=False, quiet_sleep=False, last_key=now.isoformat(timespec="seconds"))
+                    mode = "full"
+                elif timeout or ui.get("sleep_now") or ui.get("quiet_sleep"):
                     mode = "ensure"
                 else:
                     ui["asleep"], mode = False, "full"
+            elif ui["mode"] == "dash" and quiet and idle >= QUIET_IDLE * 60:
+                ui.update(asleep=True, sleep_now=False, quiet_sleep=True, menu=None, edit=None, browse=None)
+                mode = "full"
             elif ui["mode"] == "dash" and timeout and idle >= timeout * 60:
-                ui.update(asleep=True, sleep_now=False, menu=None, edit=None, browse=None)
+                ui.update(asleep=True, sleep_now=False, quiet_sleep=False, menu=None, edit=None, browse=None)
                 mode = "full"
             write_json("ui.json", ui)
         try:

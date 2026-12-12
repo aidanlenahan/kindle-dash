@@ -21,6 +21,8 @@ full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghost
 # home_screen = "home"            # the Home button's screen (Menu > Screens, press Home on one)
 # sleep_on_battery_minutes = 10   # 0 = never
 # sleep_plugged_in_minutes = 0
+# quiet_hours = "23-7"            # asleep 11 PM to 7 AM ("" = off; choices on the Kindle: 21-6 … 0-7)
+# article_text = "medium"         # Headlines reading view: small / medium / large
 
 [ntfy]
 # Phone alerts when a timer finishes (Menu > Settings > Timer alerts). Turning alerts on there

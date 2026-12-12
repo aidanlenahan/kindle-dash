@@ -22,7 +22,7 @@ ensure_keys() {
     start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- -c "exec sh $DIR/keys.sh >>/var/tmp/kdash-keys.log 2>&1"
 }
 
-# One line for the renderer: "kdash-power <battery %> <1 if on a charger/USB, else 0>"
+# One line for the renderer: "kdash-power <battery %> <1 if on a charger/USB, else 0> <Wi-Fi link quality>"
 power() {
     cap=$(cat /sys/devices/system/yoshi_battery/yoshi_battery0/battery_capacity 2>/dev/null | tr -d '%')
     U=/sys/devices/platform/fsl-usb2-udc
@@ -31,7 +31,8 @@ power() {
     plug=0
     [ -n "$state" ] && [ "$state" != "0" ] && plug=1
     [ "${volts:-0}" -gt 3000 ] 2>/dev/null && plug=1
-    echo "kdash-power ${cap:-0} $plug"
+    wifi=$(awk '/wlan0/{print int($3)}' /proc/net/wireless 2>/dev/null)
+    echo "kdash-power ${cap:-0} $plug ${wifi:-0}"
 }
 
 # The renderer is alive: stamp it (keys.sh's offline watchdog reads this) and keep its clock settings.

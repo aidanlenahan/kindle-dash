@@ -64,6 +64,10 @@ STOCK_CHOICES = [("SPY", "S&P 500 ETF"), ("QQQ", "Nasdaq 100 ETF"), ("DIA", "Dow
                  ("GC=F", "Gold futures"), ("EURUSD=X", "Euro / dollar")]
 DONE_KEEP_MIN = 5                            # a finished timer stays on screen this long
 SLEEP_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]  # screen timeout in minutes; 0 = never
+QUIET_CHOICES = ["", "21-6", "22-6", "22-7", "23-6", "23-7", "0-7"]   # quiet hours (start-end hour); "" = off
+QUIET_IDLE = 2                                 # minutes awake after a button press during quiet hours
+ARTICLE_SIZES = {"small": (19, 26), "medium": (22, 31), "large": (26, 36)}   # reading view: font px, line px
+LOW_BATTERY = 15                               # percent: ntfy alert + footer warning (on battery)
 THEMES = ["light", "dark", "auto"]
 THEME_LABELS = {"light": "Light", "dark": "Dark", "auto": "Auto (dark after sunset)"}
 ORIENTATIONS = ["portrait", "land_left", "land_right"]
@@ -117,6 +121,8 @@ def settings(cfg: dict) -> dict:
         "stocks": [str(x).upper() for x in cfg["stocks"].get("symbols", STOCKS)],
         "sleep_battery": int(d.get("sleep_on_battery_minutes", 10)),
         "sleep_plugged": int(d.get("sleep_plugged_in_minutes", 0)),
+        "quiet": str(d.get("quiet_hours", "")),          # "23-7" = asleep 11 PM to 7 AM; "" = off
+        "article_size": d.get("article_text", "medium"),
     }
     s.update(read_json("settings.json", {}))
     s["ntfy_server"] = n.get("server", "https://ntfy.sh").rstrip("/")   # config.toml only
@@ -129,9 +135,53 @@ def settings(cfg: dict) -> dict:
             p.append(m)
     s["presets"] = sorted(p)
     s["stocks"] = list(dict.fromkeys(str(x).upper() for x in s["stocks"]))[:STOCK_MAX]
+    if s["quiet"] not in QUIET_CHOICES:
+        s["quiet"] = ""
+    if s["article_size"] not in ARTICLE_SIZES:
+        s["article_size"] = "medium"
     if s["orientation"] not in ORIENTATIONS:
         s["orientation"] = "portrait"
     return s
+
+
+def in_quiet(s: dict, now: datetime) -> bool:
+    if not s.get("quiet"):
+        return False
+    a, b = (int(x) for x in s["quiet"].split("-"))
+    return a <= now.hour < b if a < b else (now.hour >= a or now.hour < b)
+
+
+def _hour12(h: int) -> str:
+    return "midnight" if h == 0 else "noon" if h == 12 else f"{h % 12} {'AM' if h < 12 else 'PM'}"
+
+
+def quiet_label(q: str, clock24: bool) -> str:
+    if not q:
+        return "off"
+    a, b = (int(x) for x in q.split("-"))
+    return f"{a:02d}:00 – {b:02d}:00" if clock24 else f"{_hour12(a)} – {_hour12(b)}"
+
+
+def quiet_end(s: dict, clock24: bool) -> str:
+    b = int(s["quiet"].split("-")[1])
+    return f"{b:02d}:00" if clock24 else _hour12(b)
+
+
+def battery_check(cfg: dict, pct, plugged: bool) -> None:
+    """One ntfy alert when the battery falls to LOW_BATTERY on battery; re-armed by charging."""
+    try:
+        pct = int(pct)
+    except (TypeError, ValueError):
+        return
+    st = read_json("battery_alert.json", {"warned": False})
+    if plugged or pct > LOW_BATTERY + 5:
+        if st["warned"]:
+            write_json("battery_alert.json", {"warned": False})
+    elif pct <= LOW_BATTERY and not st["warned"]:
+        write_json("battery_alert.json", {"warned": True})
+        threading.Thread(target=alert, args=(cfg, settings(cfg), "Kindle battery low",
+                                             f"{pct}% left: plug in the Kindle dashboard", "battery"),
+                         daemon=True).start()
 
 
 def save_setting(**kv) -> None:
@@ -254,8 +304,9 @@ def is_dark(s: dict, wx: dict | None, now: datetime) -> bool:
     if theme != "auto":
         return theme == "dark"
     try:
-        rise = datetime.fromisoformat(wx["daily"]["sunrise"][0])
-        sset = datetime.fromisoformat(wx["daily"]["sunset"][0])
+        daily = dict.__getitem__(wx, "daily")        # not wx[...]: theme checks don't count as showing weather
+        rise = datetime.fromisoformat(daily["sunrise"][0])
+        sset = datetime.fromisoformat(daily["sunset"][0])
         return now < rise or now >= sset
     except (TypeError, KeyError, IndexError, ValueError):
         return now.hour >= 21 or now.hour < 7
@@ -270,17 +321,51 @@ def sun_times(wx: dict | None, clock24: bool) -> tuple[datetime | None, datetime
 
 # ======================================================================= cached fetches
 
+SEEN: dict | None = None   # while a frame is drawn: cache name -> (fetched at, ttl) of the data it used
+STALE_LABELS = {"weather": "Weather", "air": "Air quality", "news": "Headlines", "agenda": "Calendar",
+                "wiki": "On this day", "spotify": "Spotify", "stocks": "Stocks"}
+
+
+def _seen(name: str, t: float, ttl: float) -> None:
+    if SEEN is not None:
+        prev = SEEN.get(name)
+        SEEN[name] = (min(t, prev[0]), max(ttl, prev[1])) if prev else (t, ttl)
+
+
+def stale_sources(seen: dict | None, now: float | None = None) -> list[tuple[str, float]]:
+    """(label, age in seconds) for each source whose data is well past its refresh time (fetches failing)."""
+    now = now or time.time()
+    out: dict[str, float] = {}
+    for name, (t, ttl) in (seen or {}).items():
+        kind = "stocks" if name.startswith("stock_") else name
+        age = now - t
+        if kind in STALE_LABELS and age > max(3 * ttl, 3600):
+            out[STALE_LABELS[kind]] = max(age, out.get(STALE_LABELS[kind], 0))
+    return sorted(out.items(), key=lambda kv: -kv[1])
+
+
+def age_text(sec: float) -> str:
+    if sec < 5400:
+        return f"{round(sec / 60)} min"
+    if sec < 2 * 86400:
+        return f"{round(sec / 3600)} h"
+    return f"{round(sec / 86400)} days"
+
+
 def cached(name: str, key, ttl: float, fetch):
     """Return state/cache_<name>.json if fresh and for the same key, else fetch(); stale data beats none."""
     c = read_json(f"cache_{name}.json", {})
     if c.get("key") == key and time.time() - c.get("t", 0) < ttl:
+        _seen(name, c.get("t", 0), ttl)
         return c["data"]
     try:
         data = fetch()
         write_json(f"cache_{name}.json", {"key": key, "t": time.time(), "data": data})
+        _seen(name, time.time(), ttl)
         return data
     except Exception:
         if c.get("key") == key and "data" in c:
+            _seen(name, c.get("t", 0), ttl)
             return c["data"]
         raise
 
@@ -671,7 +756,8 @@ def market_open(q: dict) -> bool:
 # ---- spotify (now playing)
 
 SPOTIFY_API = "https://api.spotify.com/v1"
-SPOTIFY_SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
+SPOTIFY_SCOPES = ("user-read-currently-playing user-read-playback-state user-modify-playback-state "
+                  "playlist-read-private")
 SPOTIFY_REDIRECT = "http://127.0.0.1:8888/callback"   # register exactly this in the Spotify app's settings
 SPOTIFY_LOCK = threading.Lock()                       # one token refresh at a time (kept off LOCK: it's network)
 
@@ -692,6 +778,8 @@ def spotify_token_request(cfg: dict, data: dict) -> dict:
     tok.update(access_token=j["access_token"], expires=time.time() + int(j.get("expires_in", 3600)))
     if j.get("refresh_token"):
         tok["refresh_token"] = j["refresh_token"]
+    if j.get("scope") is not None:
+        tok["scope"] = j["scope"]
     write_json("spotify.json", tok)
     return tok
 
@@ -785,6 +873,56 @@ def spotify_control(cfg: dict, action: str) -> str:
         c["t"] = 0
     write_json("cache_spotify.json", c)
     return {"play": "Playing", "pause": "Paused", "next": "Next track", "previous": "Previous track"}[action]
+
+
+def spotify_playlists(cfg: dict) -> list[dict]:
+    """Your playlists (followed and own), newest first as Spotify lists them; cached 10 minutes."""
+    def fetch():
+        out, url = [], "/me/playlists"
+        params = {"limit": 50}
+        while url and len(out) < 150:
+            r = _spotify_call(cfg, "GET", url, params=params)
+            if r.status_code == 403:
+                raise PermissionError("Spotify hasn't allowed reading playlists yet")
+            r.raise_for_status()
+            j = r.json()
+            for p in j.get("items") or []:
+                if p and p.get("uri"):
+                    out.append({"name": p.get("name") or "Untitled", "uri": p["uri"],
+                                "owner": (p.get("owner") or {}).get("display_name") or "",
+                                "tracks": ((p.get("tracks") or p.get("items") or {}).get("total"))})
+            nxt = j.get("next")
+            url, params = (nxt.replace(SPOTIFY_API, ""), None) if nxt else (None, None)
+        return out
+    return cached("spotify_playlists", "v1", 600, fetch)
+
+
+def spotify_has_scope(scope: str) -> bool:
+    granted = read_json("spotify.json", {}).get("scope")
+    return granted is None or scope in granted.split()    # unknown (older token): assume yes
+
+
+def spotify_play(cfg: dict, uri: str) -> str:
+    """Start a playlist/album on the active device, or on the first device Spotify knows about."""
+    try:
+        r = _spotify_call(cfg, "PUT", "/me/player/play", json={"context_uri": uri})
+        if r.status_code == 404:                       # nothing active: wake the first available device
+            devs = _spotify_call(cfg, "GET", "/me/player/devices").json().get("devices") or []
+            if not devs:
+                return "No Spotify device: open Spotify somewhere first"
+            r = _spotify_call(cfg, "PUT", "/me/player/play", params={"device_id": devs[0]["id"]},
+                              json={"context_uri": uri})
+    except Exception as e:
+        return f"Spotify: {str(e)[:40]}"
+    if r.status_code == 403:
+        return "Playback control needs Spotify Premium"
+    if r.status_code >= 400:
+        return f"Spotify error {r.status_code}"
+    time.sleep(0.6)
+    c = read_json("cache_spotify.json", {})
+    c["t"] = 0
+    write_json("cache_spotify.json", c)
+    return "Playing"
 
 
 ART_SIZE = 640

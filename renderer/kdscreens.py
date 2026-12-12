@@ -18,7 +18,8 @@ from kdcore import (DONE_KEEP_MIN, FOCUS_CHOICES, MAX_TIMERS, STOCK_RANGES, WMO,
                     board_topic, clear_timers, get_stock, get_stocks, market_open, clock_text, fit, fmt_left, font, get_agenda, get_air, get_article, get_homelab, get_news,
                     get_spotify, get_wiki, habit_items, hour_label, is_dark, moon_phase, pomo_state, read_json,
                     remove_timer, restart_timer, safe, short_time, spotify_art, spotify_control, spotify_ready,
-                    sun_elevation, sun_times, tally_items, web_image, wrap, write_json, zones)
+                    sun_elevation, sun_times, tally_items, web_image, wrap, write_json, zones,
+                    ARTICLE_SIZES, QUIET_IDLE, quiet_end, spotify_has_scope, spotify_play, spotify_playlists)
 
 M = 36  # side margin
 
@@ -66,6 +67,26 @@ def battery_icon(c: Ctx, x1: int, y1: int, pct, charging: bool, fill: int = 0) -
         cx, cy = x0 + w // 2 + 1, y0 + h // 2
         bolt = [(cx + 2, cy - 8), (cx - 5, cy + 1), (cx - 1, cy + 1), (cx - 3, cy + 8), (cx + 5, cy - 1), (cx + 1, cy - 1)]
         d.polygon(bolt, fill=255 if fill == 0 else 0, outline=fill)
+    return x0
+
+
+def wifi_icon(c: Ctx, x1: int, y1: int, quality, fill: int = 0) -> int:
+    """Four signal bars whose bottom-right is (x1, y1); quality is the Kindle's link quality (0-100)."""
+    try:
+        q = int(quality)
+    except (TypeError, ValueError):
+        q = 0
+    n = 4 if q >= 65 else 3 if q >= 45 else 2 if q >= 25 else 1 if q > 0 else 0
+    bw, gap = 3, 2
+    x0 = x1 - 4 * bw - 3 * gap
+    for i in range(4):
+        bx, h = x0 + i * (bw + gap), 3 + i * 3
+        if i < n:
+            c.d.rectangle([bx, y1 - h, bx + bw - 1, y1], fill=fill)
+        else:
+            c.d.rectangle([bx, y1 - h, bx + bw - 1, y1], outline=fill if n else 0)
+    if not n:                                      # no link: a cross over the bars
+        c.d.line([x0, y1 - 11, x1, y1], fill=0, width=2)
     return x0
 
 
@@ -1530,7 +1551,7 @@ def _article_blocks(c: Ctx, it: dict, width: float) -> list[tuple]:
         paras = [it.get("summary") or "No text available for this story."]
         if it.get("link"):
             paras.append("(Couldn't load the full story.)")
-    f = font("serif", 22)
+    f = font("serif", ARTICLE_SIZES[c.s.get("article_size", "medium")][0])
     for p in paras:
         for line in wrap(d, p, f, width):
             blocks.append(("text", line))
@@ -1547,10 +1568,12 @@ def _news_article(c: Ctx, items: list[dict], sel: int, st: dict) -> None:
     width = W - 2 * M
     img_h = int(width * 9 / 16 * (0.62 if c.land else 1))
     blocks = _article_blocks(c, it, width)
+    fsize, lh = ARTICLE_SIZES[c.s.get("article_size", "medium")]
+    bh = {**BLOCK_H, "text": lh}
     top, bottom = 40, H - 92
     pages, cur, y = [], [], top
     for b in blocks:
-        h = img_h + 18 if b[0] == "img" else BLOCK_H[b[0]]
+        h = img_h + 18 if b[0] == "img" else bh[b[0]]
         if y + h > bottom and cur:
             pages.append(cur)
             cur, y = [], top
@@ -1581,8 +1604,8 @@ def _news_article(c: Ctx, items: list[dict], sel: int, st: dict) -> None:
             d._image.paste(pic, (int(M), int(y)))
             y += img_h + 18
         elif kind == "text":
-            d.text((M, y + 23), b[1], font=font("serif", 22), fill=0, anchor="ls")
-            y += BLOCK_H["text"]
+            d.text((M, y + fsize + 1), b[1], font=font("serif", fsize), fill=0, anchor="ls")
+            y += lh
         else:
             y += BLOCK_H["gap"]
     if len(pages) > 1:                             # page progress along the right edge
@@ -1742,6 +1765,9 @@ def screen_spotify(c: Ctx) -> None:
         for i, st in enumerate(steps):
             y = text_block(c, st, "bold" if i == 0 else "regular", (24, 22, 20), M, W - M, y, 4) + 18
         return
+    if c.ui.get("splist") is not None:
+        _spotify_playlists(c, c.ui["splist"])
+        return
     p, err = safe(get_spotify, c.cfg)
     tr = (p or {}).get("track")
     if not tr:
@@ -1801,11 +1827,76 @@ def screen_spotify(c: Ctx) -> None:
         tx(c, (W - M, H - 58), status, "regular", 15, 60, "rs")
     elif status:                                     # portrait: its own row under the times
         tx(c, (W / 2, bar_y + 64), status, "regular", 15, 60, "ms")
-    tx(c, (M, H - 58), "press: play/pause  ·  up/down: previous/next  (Premium)", "regular", 14, 110,
+    tx(c, (M, H - 58), "press: play/pause  ·  up/down: prev/next  ·  Keyboard: playlists", "regular", 14, 110,
        maxw=W - 2 * M - sw)
 
 
+PL_ROW = 58
+
+
+def _spotify_playlists(c: Ctx, st: dict) -> None:
+    W, H, d = c.W, c.H, c.d
+    pls, err = safe(spotify_playlists, c.cfg)
+    title(c, "Playlists", "Spotify")
+    if not pls:
+        if (err and "allowed" in err) or not spotify_has_scope("playlist-read-private"):
+            y = text_block(c, "Playlists need one more Spotify permission", "bold", (26, 22), M, W - M, 130, 3)
+            text_block(c, "On the renderer, as root, run kdash spotify-auth again: open the link, approve, "
+                          "and paste back the address you land on.", "regular", (21, 19), M, W - M, y + 20, 6, 60)
+        else:
+            text_block(c, f"Couldn't load playlists: {err}" if err else "No playlists on this account",
+                       "regular", (22, 20), M, W - M, 130, 4)
+        tx(c, (W // 2, H - 60), "Back: close", "regular", 15, 110, "ms")
+        return
+    top = 82
+    per = max(1, (H - top - 100) // PL_ROW)
+    n = len(pls)
+    sel = max(0, min(st.get("sel", 0), n - 1))
+    pg = sel // per
+    pages = (n + per - 1) // per
+    for i, pl in enumerate(pls[pg * per:(pg + 1) * per]):
+        y = top + i * PL_ROW
+        idx = pg * per + i
+        if idx == sel:
+            d.rounded_rectangle([M - 10, y, W - M + 6, y + PL_ROW - 6], radius=8, outline=0, width=3)
+            d.rectangle([M - 10, y + 6, M - 4, y + PL_ROW - 12], fill=0)
+        tx(c, (M + 6, y + 26), pl["name"], "bold", 22, maxw=W - 2 * M - 20)
+        sub = "  ·  ".join(x for x in [pl.get("owner") or "", f"{pl['tracks']} songs" if pl.get("tracks") else ""] if x)
+        if sub:
+            tx(c, (M + 6, y + 46), sub, "regular", 15, 100, maxw=W - 2 * M - 20)
+    if pages > 1:
+        sx, sy0, sy1 = W - 12, top, top + per * PL_ROW - 6
+        d.line([sx, sy0, sx, sy1], fill=200, width=2)
+        d.rounded_rectangle([sx - 4, sy0 + (sy1 - sy0) * pg / pages, sx + 4, sy0 + (sy1 - sy0) * (pg + 1) / pages],
+                            radius=4, fill=0)
+    note = "" if spotify_has_scope("playlist-read-private") else "  ·  public only"
+    tx(c, (W // 2, H - 60), f"{sel + 1} of {n}{note}  ·  press: play  ·  left/right: page  ·  Back: close",
+       "regular", 15, 110, "ms", maxw=W - 2 * M)
+    st["per"] = per
+
+
 def keys_spotify(key, ui, s, cfg) -> bool:
+    st = ui.get("splist")
+    if st is not None:                              # ---- playlist picker
+        pls, _ = safe(spotify_playlists, cfg)
+        n = len(pls or [])
+        per = st.get("per", 8)
+        if key in ("up", "down") and n:
+            st["sel"] = max(0, min(n - 1, st.get("sel", 0) + (1 if key == "down" else -1)))
+        elif key in ("left", "right") and n:
+            st["sel"] = max(0, min(n - 1, (st.get("sel", 0) // per + (1 if key == "right" else -1)) * per))
+        elif key == "select" and n:
+            ui["toast"] = spotify_play(cfg, pls[min(st.get("sel", 0), n - 1)]["uri"])
+            ui["splist"] = None
+        elif key in ("back", "kbd", "select"):
+            ui["splist"] = None
+        else:
+            ui["splist"] = None
+            return False
+        return True
+    if key == "kbd" and spotify_ready(cfg):
+        ui["splist"] = {"sel": 0}
+        return True
     if key not in ("select", "up", "down") or not spotify_ready(cfg):
         return False
     if key == "select":
@@ -2067,8 +2158,13 @@ def screen_sleep(c: Ctx) -> None:
     d.ellipse([cx - 60, cy - 60, cx + 60, cy + 60], fill=0)                   # crescent moon
     d.ellipse([cx - 25, cy - 80, cx + 85, cy + 30], fill=255)
     tx(c, (cx, cy + 130), "Sleeping", "bold", 52, anchor="ms")
-    tx(c, (cx, cy + 175), f"since {short_time(c.now, c.s['clock24'])}, {c.now:%a %b} {c.now.day}", "regular", 24, 90, "ms")
-    tx(c, (cx, cy + 250), "Press any button to wake", "regular", 26, anchor="ms")
+    if c.ui.get("quiet_sleep") and c.s.get("quiet"):
+        tx(c, (cx, cy + 175), f"Quiet hours until {quiet_end(c.s, c.s['clock24'])}", "regular", 24, 90, "ms")
+        tx(c, (cx, cy + 250), "Press any button to wake", "regular", 26, anchor="ms")
+        tx(c, (cx, cy + 285), f"(it sleeps again after {QUIET_IDLE} min)", "regular", 18, 110, "ms")
+    else:
+        tx(c, (cx, cy + 175), f"since {short_time(c.now, c.s['clock24'])}, {c.now:%a %b} {c.now.day}", "regular", 24, 90, "ms")
+        tx(c, (cx, cy + 250), "Press any button to wake", "regular", 26, anchor="ms")
     power = read_json("kindle.json", {})
     if c.battery:
         tx(c, (cx, H - 40), f"Battery {c.battery}%" + ("  ·  charging" if power.get("plugged") else ""), "regular", 18,

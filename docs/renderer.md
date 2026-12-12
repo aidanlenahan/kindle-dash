@@ -72,7 +72,9 @@ kbd 29, up 103, down 108, left 105, right 106, press 194.
 | 20 | On this day | Wikipedia's featured article and today's historical events | Wikipedia (no key) |
 | 21 | Headlines | up to 60 headlines, 8 a page in portrait; up/down scrolls (a bar shows where you are), landscape shows the selected story's photo and summary on the right. Press opens the story: title, photo and the article text (fetched reader-style, page furniture filtered out, cached 6 h), up/down pages, left/right other stories, Back returns | `[news]` feeds (BBC World, NPR default) |
 | 22 | Homelab | TCP check per host every minute: up/down, latency, 60-minute uptime strip | `[homelab]` hosts |
-| 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium). Polled every 10 s while shown; redrawn when the track, play state, shuffle, repeat or volume changes, and every 30 s while playing so the progress bar moves. Shows shuffle / repeat / volume | `[spotify]` + `kdash spotify-auth` |
+| 23 | Now playing | Spotify: cover art (dithered to 16 grays), title, artist, album, progress, device; press play/pause, up/down previous/next (Premium); **Keyboard opens your playlists** (up/down, left/right a
+page, press plays it on the active device or the first one Spotify knows; needs `playlist-read-private`, so
+tokens from before need `kdash spotify-auth` once more). Polled every 10 s while shown; redrawn when the track, play state, shuffle, repeat or volume changes, and every 30 s while playing so the progress bar moves. Shows shuffle / repeat / volume | `[spotify]` + `kdash spotify-auth` |
 | 24 | Stocks | up to 8 tickers: price, day change, intraday sparkline (dotted = previous close). Up/down picks one (in two columns, left/right move across; past the edge they switch screens), press opens its chart: 1D/5D/1M/6M/1Y/5Y (left/right), day and 52-week range, volume; up/down moves to the next stock, Back returns | Yahoo Finance chart endpoint, no key; may be delayed |
 
 **Timers:** at most 4 at once (the grid greys out when full); the same preset can run more than once.
@@ -110,7 +112,8 @@ Settings pages:
 1. **Settings**: ZIP code, units °F/°C, 12/24-hour clock, timer alerts (ntfy), send a test alert.
 2. **Display**: theme Light/Dark/Auto, **orientation** (portrait / landscape with the 5-way on the left or
    right), full refresh interval, **sleep on battery**, **sleep when plugged in** (never / 1–60 min;
-   defaults 10 min and never).
+   defaults 10 min and never), **quiet hours** (off, 9 PM–6 AM … midnight–7 AM), **article text**
+   (small / medium / large, for the Headlines reading view).
 3–4. **Timer presets**: tick 6 to 8 of 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 min.
 5. **Your stocks**: the Stocks screen's list (up to 8, in the order added); press one to remove it.
 6–9. **Add stocks**: **Add any ticker…** (spell a Yahoo symbol with the 5-way: up/down letter, left/right move,
@@ -119,9 +122,19 @@ Settings pages:
 
 **Screen timeout:** after that long with no button press, the renderer draws a sleep screen and stops the
 minute updates (it still checks the button daemon and power every minute). Any button, a timer or focus
-phase finishing, or a new board note wakes it. `show.sh` reports `kdash-power <battery> <plugged>`;
-plugged comes from the USB controller (`charger_state`, `chrgraw_voltage`). Plugging in when that
-timeout is "never" wakes it.
+phase finishing, or a new board note wakes it. `show.sh` reports `kdash-power <battery> <plugged> <wifi>`;
+plugged comes from the USB controller (`charger_state`, `chrgraw_voltage`), wifi is the link quality from
+`/proc/net/wireless`. Plugging in when that timeout is "never" wakes it. **Menu > Sleep now** sleeps at once
+and stays asleep until a button, whatever the timeouts.
+
+**Quiet hours:** inside them the dashboard sleeps after 2 minutes without a press (so it falls asleep as they
+start); a button wakes it for 2 minutes. When they end it wakes by itself with a full refresh.
+
+**Footer:** time, Wi-Fi bars (4 = strong, a cross = no link), battery with a bolt while charging. At 15% or
+less on battery the battery turns bold, the footer says "Battery low", and ntfy (if timer alerts are on) sends
+one "Kindle battery low" alert, re-armed once it charges. When a source the screen shows can't update (data
+older than 3× its refresh time and at least an hour: weather, air, headlines, calendar, stocks, Spotify, On this
+day), the footer says e.g. "⚠ Weather: can't update (2 h old)".
 
 **Timer alerts (ntfy)**: turning it on creates a random topic (`kdash-xxxxxxxxxx`, shown
 in the menu hint) to subscribe to in the ntfy app, and **Send a test alert**. A watcher checks timers and
