@@ -81,7 +81,7 @@ def load_config() -> dict:
     path = HOME / "config.toml"
     cfg = tomllib.loads(path.read_text()) if path.exists() else {}
     for k in ("kindle", "weather", "display", "server", "ntfy", "calendar", "homelab", "news",
-              "habits", "tally", "worldclock", "pomodoro", "board", "spotify", "stocks"):
+              "habits", "tally", "worldclock", "pomodoro", "board", "spotify", "stocks", "todontist"):
         cfg.setdefault(k, {})
     return cfg
 
@@ -323,7 +323,7 @@ def sun_times(wx: dict | None, clock24: bool) -> tuple[datetime | None, datetime
 
 SEEN: dict | None = None   # while a frame is drawn: cache name -> (fetched at, ttl) of the data it used
 STALE_LABELS = {"weather": "Weather", "air": "Air quality", "news": "Headlines", "agenda": "Calendar",
-                "wiki": "On this day", "spotify": "Spotify", "stocks": "Stocks"}
+                "wiki": "On this day", "spotify": "Spotify", "stocks": "Stocks", "tasks": "Tasks"}
 
 
 def _seen(name: str, t: float, ttl: float) -> None:
@@ -693,6 +693,87 @@ def get_agenda(cfg: dict, now: datetime) -> list[dict] | None:
             evs += parse_ics(r.text, lo, hi)
         return sorted(evs, key=lambda x: x["start"])
     return cached("agenda", [urls, lo.isoformat()], 900, fetch)
+
+
+# ---- tasks (Todontist, through its MCP gateway on the tailnet: http://todontist:8787/api/v1/...)
+
+TASKS_TTL = 120   # seconds; completing a task on the Kindle refreshes at once
+
+
+def todontist_ready(cfg: dict) -> bool:
+    t = cfg["todontist"]
+    return bool(t.get("url") and t.get("token"))
+
+
+def _todontist(cfg: dict, method: str, path: str, **kw) -> requests.Response:
+    t = cfg["todontist"]
+    r = requests.request(method, t["url"].rstrip("/") + "/api/v1" + path, timeout=10, allow_redirects=False,
+                         headers={**UA, "Authorization": f"Bearer {t['token']}", "Accept": "application/json"}, **kw)
+    if r.status_code in (401, 403):
+        raise RuntimeError("Todontist refused the API token")
+    r.raise_for_status()
+    return r
+
+
+def _task_view(t: dict) -> dict:
+    due = t.get("due") or {}
+    return {"id": t["id"], "content": t.get("content") or "", "priority": t.get("priority", 4),
+            "due": due.get("date"), "recurring": bool(due.get("isRecurring")),
+            "project": t.get("projectName"), "labels": t.get("labels") or []}
+
+
+def get_tasks(cfg: dict) -> list[dict] | None:
+    """Open tasks matching [todontist] filter (default "today | overdue"), soonest first. None = not set up."""
+    if not todontist_ready(cfg):
+        return None
+    flt = cfg["todontist"].get("filter", "today | overdue")
+    limit = int(cfg["todontist"].get("limit", 50))
+
+    def fetch():
+        j = _todontist(cfg, "GET", "/tasks", params={"filter": flt, "limit": limit}).json()
+        return [_task_view(t) for t in j.get("tasks", []) if not t.get("parentId")]
+    return cached("tasks", [cfg["todontist"]["url"], flt, limit], TASKS_TTL, fetch)
+
+
+def complete_task(cfg: dict, task: dict) -> str:
+    """Close a task (a recurring one moves to its next date). Returns a toast."""
+    try:
+        _todontist(cfg, "POST", f"/tasks/{requests.utils.quote(task['id'], safe='')}/close")
+    except Exception as e:
+        return f"Couldn't complete: {str(e)[:40]}"
+    with LOCK:                                    # drop it from the cache now; the next fetch confirms
+        c = read_json("cache_tasks.json", {})
+        if "data" in c:
+            c["data"] = [t for t in c["data"] if t["id"] != task["id"]]
+            c["t"] = 0                            # and fetch again on the next frame
+            write_json("cache_tasks.json", c)
+    return ("Next one scheduled: " if task.get("recurring") else "Done: ") + task["content"][:40]
+
+
+def task_due(task: dict, now: datetime, clock24: bool = False) -> tuple[str, bool]:
+    """("today 5:00 PM" / "yesterday" / "Dec 20", overdue?) for a task's due date."""
+    d = task.get("due")
+    if not d:
+        return "", False
+    try:
+        dt = datetime.fromisoformat(d)
+    except ValueError:
+        return d, False
+    timed = "T" in d
+    day = dt.date()
+    today = now.date()
+    overdue = (dt < now.replace(tzinfo=None) if timed else day < today)
+    if day == today:
+        lab = "today"
+    elif day == today - timedelta(days=1):
+        lab = "yesterday"
+    elif day == today + timedelta(days=1):
+        lab = "tomorrow"
+    else:
+        lab = dt.strftime("%b ") + str(dt.day)
+    if timed:
+        lab += " " + short_time(dt, clock24)
+    return lab, overdue
 
 
 # ---- stocks (Yahoo Finance chart endpoint: no key; quotes may be delayed)

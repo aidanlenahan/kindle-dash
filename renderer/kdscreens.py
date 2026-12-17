@@ -19,7 +19,8 @@ from kdcore import (DONE_KEEP_MIN, FOCUS_CHOICES, MAX_TIMERS, STOCK_RANGES, WMO,
                     get_spotify, get_wiki, habit_items, hour_label, is_dark, moon_phase, pomo_state, read_json,
                     remove_timer, restart_timer, safe, short_time, spotify_art, spotify_control, spotify_ready,
                     sun_elevation, sun_times, tally_items, web_image, wrap, write_json, zones,
-                    ARTICLE_SIZES, QUIET_IDLE, quiet_end, spotify_has_scope, spotify_play, spotify_playlists)
+                    ARTICLE_SIZES, QUIET_IDLE, quiet_end, spotify_has_scope, spotify_play, spotify_playlists,
+                    complete_task, get_tasks, task_due, todontist_ready)
 
 M = 36  # side margin
 
@@ -844,18 +845,22 @@ def screen_agenda(c: Ctx) -> None:
     title(c, "Agenda", c.now.strftime("%a %b ") + str(c.now.day))
     evs, err = safe(get_agenda, c.cfg, c.now)
     if evs is None:
+        y0 = agenda_tasks(c, M, W - M, 100, 8)
+        y0 = 110 if y0 == 100 else y0 + 30
         msg = (f"Calendar unavailable: {err}" if err else
                "Add your calendar's ICS link to config.toml on the renderer:  [calendar]  ics = [\"https://…\"]   "
                "Google Calendar: Settings → your calendar → Integrate → Secret address in iCal format. "
                "Several links are fine (a list).")
-        f = font("regular", 22)
-        for i, line in enumerate(wrap(d, msg, f, W - 2 * M, 12)):
-            d.text((M, 110 + i * 32), line, font=f, fill=40, anchor="ls")
+        f = font("regular", 22 if y0 == 110 else 17)
+        lh = 32 if y0 == 110 else 24
+        for i, line in enumerate(wrap(d, msg, f, W - 2 * M, max(1, int((H - 70 - y0) // lh)))):
+            d.text((M, y0 + i * lh), line, font=f, fill=40, anchor="ls")
         return
     today = c.now.date()
     cols = [(M, W / 2 - 16), (W / 2 + 16, W - M)] if c.land else [(M, W - M)]
     ci, (x0, x1) = 0, cols[0]
     y, last = 100, None
+    y = agenda_tasks(c, x0, x1, y)
     bottom = H - 60
     upcoming = [e for e in evs if datetime.fromisoformat(e["end"]) > c.now]
     if not upcoming:
@@ -885,6 +890,29 @@ def screen_agenda(c: Ctx) -> None:
             y += 24
             tx(c, (x0 + 100, y), e["where"], "regular", 16, 100, maxw=x1 - x0 - 100)
         y += 36
+
+
+def agenda_tasks(c: Ctx, x0: float, x1: float, y: float, n: int = 4) -> float:
+    """'Tasks due' block on the agenda (up to n); returns the y below it. Nothing when Todontist isn't set up."""
+    tasks, _ = safe(get_tasks, c.cfg)
+    if not tasks:
+        return y
+    y += 14
+    tx(c, (x0, y), f"TASKS DUE  ·  {len(tasks)}", "bold", 18, 90)
+    c.d.line([x0, y + 8, x1, y + 8], fill=180, width=1)
+    y += 38
+    for t in tasks[:n]:
+        lab, late = task_due(t, c.now, c.s["clock24"])
+        c.d.rectangle([x0 + 2, y - 17, x0 + 20, y + 1], outline=0, width=2)
+        tx(c, (x0 + 100, y), t["content"], "bold" if t["priority"] == 1 else "regular", 22, maxw=x1 - x0 - 100)
+        when = short_time(datetime.fromisoformat(t["due"]), c.s["clock24"]) if t["due"] and "T" in t["due"] else ""
+        side = "late" if late else when or ("p" + str(t["priority"]) if t["priority"] < 4 else "")
+        tx(c, (x0 + 30, y), side, "bold" if late else "regular", 16, 0 if late else 90, maxw=66)
+        y += 34
+    if len(tasks) > n:
+        tx(c, (x0 + 100, y - 6), f"+{len(tasks) - n} more on the Tasks screen", "regular", 16, 100)
+        y += 22
+    return y
 
 
 # ======================================================================= 13. year progress
@@ -2171,6 +2199,86 @@ def screen_sleep(c: Ctx) -> None:
            110, "ms")
 
 
+# ======================================================================= 25. tasks (Todontist)
+
+TASK_ROW = 70
+
+
+def screen_tasks(c: Ctx) -> None:
+    W, H, d = c.W, c.H, c.d
+    flt = c.cfg["todontist"].get("filter", "today | overdue")
+    if not todontist_ready(c.cfg):
+        title(c, "Tasks")
+        msg = ("Connect Todontist in config.toml on the renderer:  [todontist]  url = \"http://todontist:8787\"  "
+               "token = \"tdt_…\" (Todontist: Settings → Integrations → API tokens). Optional: "
+               "filter = \"today | overdue\".")
+        f = font("regular", 22)
+        for i, line in enumerate(wrap(d, msg, f, W - 2 * M, 14)):
+            d.text((M, 110 + i * 32), line, font=f, fill=40, anchor="ls")
+        return
+    tasks, err = safe(get_tasks, c.cfg)
+    late = sum(1 for t in tasks or [] if task_due(t, c.now)[1])
+    title(c, "Tasks", (f"{len(tasks)} open" + (f" · {late} late" if late else "")) if tasks is not None else "")
+    if tasks is None:
+        f = font("regular", 22)
+        for i, line in enumerate(wrap(d, f"Todontist unavailable: {err}", f, W - 2 * M, 4)):
+            d.text((M, 110 + i * 32), line, font=f, fill=40, anchor="ls")
+        return
+    if not tasks:
+        tx(c, (W // 2, H // 2 - 40), "All clear", "bold", 44, anchor="ms")
+        tx(c, (W // 2, H // 2), f"Nothing matches \u201c{flt}\u201d.", "regular", 22, 90, "ms", maxw=W - 2 * M)
+        return
+    top, bottom = 80, H - 70
+    per = max(1, int((bottom - top) // TASK_ROW))
+    sel = min(c.ui.get("tsel", 0), len(tasks) - 1)
+    first = (sel // per) * per
+    for i, t in enumerate(tasks[first:first + per]):
+        y = top + i * TASK_ROW
+        on = first + i == sel
+        if on:
+            d.rounded_rectangle([M - 10, y + 4, W - M + 10, y + TASK_ROW - 4], radius=10, outline=0, width=4)
+        cy = y + TASK_ROW / 2
+        box = [M + 4, cy - 15, M + 34, cy + 15]
+        if t["priority"] == 1:
+            d.rectangle(box, outline=0, width=5)
+        else:
+            d.rectangle(box, outline=0 if t["priority"] < 4 else 90, width=3 if t["priority"] < 4 else 2)
+        x = M + 52
+        lab, late = task_due(t, c.now, c.s["clock24"])
+        meta = [m for m in [lab + (" ↻" if t["recurring"] else "") if lab else "",
+                            ("#" + t["project"]) if t["project"] and t["project"] != "Inbox" else "",
+                            " ".join("@" + l for l in t["labels"][:2])] if m]
+        tx(c, (x, cy - 2), t["content"], "bold" if on or t["priority"] == 1 else "regular", 26,
+           maxw=W - M - x - (90 if late else 0))
+        if late:
+            tx(c, (W - M, cy - 2), "OVERDUE", "bold", 15, 0, "rs")
+        if meta:
+            tx(c, (x, cy + 24), "  ·  ".join(meta), "regular", 16, 0 if late else 100, maxw=W - M - x)
+    pages = (len(tasks) + per - 1) // per
+    hint = "Up/down: pick  ·  press: complete"
+    if pages > 1:
+        hint += f"  ·  page {sel // per + 1} of {pages}"
+    tx(c, (M, H - 60), hint + f"  ·  filter: {flt}", "regular", 15, 100, maxw=W - 2 * M)
+
+
+def keys_tasks(key, ui, s, cfg) -> bool:
+    if key not in ("up", "down", "select") or not todontist_ready(cfg):
+        return False
+    tasks, _ = safe(get_tasks, cfg)
+    if not tasks:
+        return key == "select"
+    sel = min(ui.get("tsel", 0), len(tasks) - 1)
+    if key == "up":
+        sel = (sel - 1) % len(tasks)
+    elif key == "down":
+        sel = (sel + 1) % len(tasks)
+    else:
+        ui["toast"] = complete_task(cfg, tasks[sel])
+        sel = max(0, min(sel, len(tasks) - 2))
+    ui["tsel"] = sel
+    return True
+
+
 # ======================================================================= registry
 
 # id, title, draw, key handler (None = 5-way left/right switch screens, up/down do nothing)
@@ -2199,6 +2307,7 @@ SCREENS = [
     ("homelab", "Homelab", screen_homelab, None),
     ("spotify", "Now playing", screen_spotify, keys_spotify),
     ("stocks", "Stocks", screen_stocks, keys_stocks),
+    ("tasks", "Tasks", screen_tasks, keys_tasks),
 ]
 SCREEN_IDS = [s[0] for s in SCREENS]
 SCREEN_BY_ID = {s[0]: s for s in SCREENS}

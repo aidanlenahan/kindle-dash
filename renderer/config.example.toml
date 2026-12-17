@@ -83,6 +83,14 @@ full_refresh_minutes = 30         # full (flashing) e-ink refresh to clear ghost
 # client_secret = "..."
 # poll_seconds = 10               # while the screen is showing; pushes a new frame when the track changes
 
+[todontist]
+# Tasks screen + "Tasks due" on the agenda, from Todontist over the tailnet (its MCP gateway, port 8787).
+# token: Todontist > Settings > Integrations > API tokens (make one just for the Kindle).
+# url = "http://100.127.43.84:8787"
+# token = "tdt_..."
+# filter = "today | overdue"      # any Todontist filter: "7 days", "#Work & p1", "@home", ...
+# limit = 50
+
 [server]
 bind = "0.0.0.0"
 port = 8080
