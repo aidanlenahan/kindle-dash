@@ -149,10 +149,21 @@ kbd {
 .gear { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-left: 8px; border: 1px solid var(--line);
   border-radius: 8px; background: #f6f5f1; color: var(--muted); cursor: pointer; }
 .gear:hover { color: var(--fg); background: #fff; }
+a.gear { text-decoration: none; }
+.sheet fieldset.row .hint { margin: 0; font-size: 12px; }
 .controls { display: flex; align-items: center; }
-dialog#settings { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line);
+.sheet .lead { margin: 0 0 6px; font: 15px/1.4 Georgia, serif; }
+.sheet .fine { margin: 0; font-size: 12px; }
+.howto { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; line-height: 1.4; }
+.howto dt { font-weight: 600; }
+.howto dd { margin: 0; color: var(--muted); }
+.howto-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.howto-list li + li { margin-top: 4px; }
+.howto-list b { color: var(--fg); font-weight: 600; }
+@media (max-width: 480px) { .howto { grid-template-columns: 1fr; gap: 2px; } .howto dd { margin-bottom: 6px; } }
+dialog.modal { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line);
   border-radius: 12px; background: #fbfaf7; color: var(--fg); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
-dialog#settings::backdrop { background: rgba(30,29,26,.35); }
+dialog.modal::backdrop { background: rgba(30,29,26,.35); }
 .sheet { margin: 0; }
 .sheet > header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
   padding: 14px 18px; background: #fbfaf7; border-bottom: 1px solid var(--line); z-index: 1; }

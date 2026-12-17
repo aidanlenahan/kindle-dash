@@ -144,11 +144,11 @@
   // landscape = turned clockwise, 5-way on the left: the way the Kindle sits on its stand
   const wanted = () => (forcedPortrait() ? "portrait" : localStorage.getItem("kd-orient") || "land_left");
 
+  // keeps the orientation choice in Settings in step (phones held upright are locked to portrait)
   function syncSeg(o) {
-    for (const b of document.querySelectorAll("#orient button"))
-      b.setAttribute("aria-checked", String((o === "portrait") === (b.dataset.o === "portrait")));
-    $("#orient").hidden = forcedPortrait();
-    $("#locked").hidden = !forcedPortrait();
+    for (const r of document.querySelectorAll("input[name=orient]")) r.checked = (r.value === "portrait") === (o === "portrait");
+    $("#orient-field").disabled = forcedPortrait();
+    $("#orient-note").hidden = !forcedPortrait();
   }
 
   function setOrientation(o) {
@@ -174,13 +174,6 @@
     if (o !== orientation) { setOrientation(o); await show(await call("orient", o)); }
   }
   phonePortrait.addEventListener("change", applyWanted);
-  $("#orient").addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    localStorage.setItem("kd-orient", b.dataset.o);
-    b.blur();                                             // keys go to the Kindle, not the toggle
-    applyWanted();
-  });
   device.classList.add("instant");
   applyWanted();
   requestAnimationFrame(() => device.classList.remove("instant"));
@@ -216,6 +209,7 @@
     ["menu", "Menu", ["m"]],
     ["home", "Home", ["h", "Home"]],
     ["kbd", "Keyboard", ["k"]],
+    ["help", "Open or close how to use", ["i"]],
     ["settings", "Open or close settings", ["/", "?"]],
   ];
   const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([a, , k]) => [a, k]));
@@ -236,12 +230,13 @@
   }
 
   addEventListener("keydown", (e) => {
-    if (dialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (dialog.open || help.open || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("a, button:not([data-key])")) return;
     const action = actionFor(e.key);
     if (!action) return;
     e.preventDefault();
     if (action === "settings") return openSettings();
+    if (action === "help") return openHelp();
     if (e.repeat && !["up", "down", "left", "right"].includes(action)) return;   // only the 5-way repeats
     press(physical(action));
   });
@@ -275,9 +270,21 @@
       list.append(row);
     }
   }
-  dialog.addEventListener("keydown", (e) => {                // the settings shortcut closes it again
-    if (!e.metaKey && !e.ctrlKey && !e.altKey && actionFor(e.key) === "settings") { e.preventDefault(); e.stopPropagation(); dialog.close(); }
-  }, true);
+  // in either window, its own shortcut closes it and the other's switches over
+  const help = $("#help");
+  for (const d of [dialog, help]) {
+    d.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const a = actionFor(e.key);
+      if (a !== "settings" && a !== "help") return;
+      e.preventDefault(); e.stopPropagation();
+      d.close();
+      if (d !== (a === "settings" ? dialog : help)) (a === "settings" ? openSettings : openHelp)();
+    }, true);
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });   // click outside
+  }
+  function openHelp() { help.showModal(); }
+  $("#open-help").addEventListener("click", (e) => { e.currentTarget.blur(); openHelp(); });
 
   function syncForm() {
     for (const el of dialog.querySelectorAll("[data-pref]")) {
@@ -315,7 +322,6 @@
     dialog.showModal();
   }
   $("#open-settings").addEventListener("click", (e) => { e.currentTarget.blur(); openSettings(); });
-  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });   // click outside
 
   async function resetSim() {
     if (!ready || !confirm("Reset the simulator? Timers, settings, habits and tallies go back to the start.")) return;
@@ -323,7 +329,6 @@
     queue = queue.then(async () => show(await call("reset")));
     if (dialog.open) dialog.close();
   }
-  $("#reset").addEventListener("click", resetSim);
   $("#sim-reset").addEventListener("click", resetSim);
 
   // ---- start: saved state in, first frame, then the renderer's watcher/minute loop every 5 s

@@ -14,14 +14,14 @@
 <header class="bar">
   <div class="title">
     <h1>kindle-dash</h1>
-    <p>A Kindle 4 running my e-ink dashboard. Use its buttons.</p>
   </div>
   <div class="controls">
-    <div class="seg" id="orient" role="radiogroup" aria-label="Orientation">
-      <button type="button" role="radio" data-o="portrait" aria-checked="false">Portrait</button>
-      <button type="button" role="radio" data-o="land_left" aria-checked="true">Landscape</button>
-    </div>
-    <span class="locked" id="locked" hidden>Portrait on phones</span>
+    <button type="button" class="gear" id="open-help" aria-label="How to use" title="How to use (I)">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11" y="10.2" width="2" height="7" rx="1" fill="currentColor"/><circle cx="12" cy="7.4" r="1.25" fill="currentColor"/></svg>
+    </button>
+    <a class="gear" href="https://github.com/aidanlenahan/kindle-dash" target="_blank" rel="noopener" aria-label="Source on GitHub" title="Source on GitHub">
+      <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+    </a>
     <button type="button" class="gear" id="open-settings" aria-label="Settings" title="Settings (/ or ?)">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.8 1.7 1l.4 2.5h4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
     </button>
@@ -55,12 +55,65 @@
 </main>
 
 <footer class="bar foot">
-  <p><span class="keys"><kbd>[</kbd> <kbd>]</kbd> page · <kbd>←↑↓→</kbd> 5-way · <kbd>Enter</kbd> select · <kbd>/</kbd> or <kbd>?</kbd> settings ·</span>
-    News and stocks from Dec 17, 2026 · <a href="https://github.com/aidanlenahan/kindle-dash">Source</a> ·
-    <button type="button" class="link" id="reset">Reset</button></p>
+  <p><span class="keys"><kbd>[</kbd> <kbd>]</kbd> page · <kbd>←↑↓→</kbd> 5-way · <kbd>Enter</kbd> select · <kbd>I</kbd> help · <kbd>/</kbd> settings ·</span>
+    News and stocks from Dec 17, 2026</p>
 </footer>
 
-<dialog id="settings" aria-labelledby="settings-title">
+<dialog id="help" class="modal" aria-labelledby="help-title">
+  <form method="dialog" class="sheet">
+    <header>
+      <h2 id="help-title">How to use</h2>
+      <button class="x" value="close" aria-label="Close">×</button>
+    </header>
+
+    <section>
+      <p class="lead">A Kindle 4 running my e-ink dashboard. Use its buttons.</p>
+      <p class="hint">This is the same renderer the real Kindle runs, working in your browser. Click the buttons on the device, or use the keyboard.</p>
+    </section>
+
+    <section>
+      <h3>The buttons</h3>
+      <dl class="howto">
+        <dt>Page buttons</dt><dd>The gray strips on both sides go to the previous or next screen. In portrait the upper ones go back and the lower ones go forward; in landscape it's the other way round.</dd>
+        <dt>5-way</dt><dd>Left and right also change screens. Up, down and press work the screen you're on, like picking a timer or playing a song.</dd>
+        <dt>Menu</dt><dd>Every screen, timers, the Kindle's settings, refresh and sleep.</dd>
+        <dt>Back</dt><dd>Back to your Home screen, or up a level in the menu.</dd>
+        <dt>Home</dt><dd>Your Home screen. Press it twice quickly to switch to the normal Kindle.</dd>
+        <dt>Keyboard</dt><dd>Redraws the whole screen. On some screens it does more: playlists on Now playing, restart on Timers.</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h3>Getting around</h3>
+      <ul class="howto-list">
+        <li>There are 25 screens: clocks, weather, calendar, timers, habits, headlines, stocks, Spotify and more. Page through them in order.</li>
+        <li>To jump to one, open <b>Menu ▸ Screens</b>. <b>Browse screens</b> shows them all as thumbnails.</li>
+        <li>In that list, press <b>Home</b> on a screen to make it what the Home button opens.</li>
+        <li><b>Menu ▸ Settings</b> changes the dashboard itself: theme, units, ZIP code, 24-hour clock.</li>
+        <li>Unplug it in this page's settings and it falls asleep when left alone. Any button wakes it.</li>
+      </ul>
+    </section>
+
+    <section class="kb-section">
+      <h3>Keyboard</h3>
+      <div class="keylist">
+        <div class="keyrow"><span>Page left / right</span><span class="keycaps"><kbd>[</kbd><kbd>]</kbd></span></div>
+        <div class="keyrow"><span>5-way</span><span class="keycaps"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
+        <div class="keyrow"><span>Press (select)</span><span class="keycaps"><kbd>Enter</kbd></span></div>
+        <div class="keyrow"><span>Back</span><span class="keycaps"><kbd>Esc</kbd></span></div>
+        <div class="keyrow"><span>Menu · Home · Keyboard</span><span class="keycaps"><kbd>M</kbd><kbd>H</kbd><kbd>K</kbd></span></div>
+        <div class="keyrow"><span>This help · Settings</span><span class="keycaps"><kbd>I</kbd><kbd>/</kbd></span></div>
+      </div>
+      <p class="hint fine">The arrows follow the screen, so they point the right way in landscape too.</p>
+    </section>
+
+    <section>
+      <p class="hint fine">Weather and Wikipedia are live. News and stocks are a snapshot from Dec 17, 2026. Spotify, calendar, tasks and homelab are demo data.</p>
+    </section>
+  </form>
+</dialog>
+
+<dialog id="settings" class="modal" aria-labelledby="settings-title">
   <form method="dialog" class="sheet">
     <header>
       <h2 id="settings-title">Settings</h2>
@@ -79,6 +132,7 @@
         <legend>Orientation</legend>
         <label><input type="radio" name="orient" value="land_left"> Landscape</label>
         <label><input type="radio" name="orient" value="portrait"> Portrait</label>
+        <span class="hint" id="orient-note" hidden>Portrait while a phone is held upright</span>
       </fieldset>
       <label class="check"><input type="checkbox" data-pref="flash"> Flash on full refresh, like the real panel</label>
       <label class="check"><input type="checkbox" data-pref="ghost"> Faint ghosting after partial refreshes</label>
