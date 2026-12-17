@@ -160,8 +160,8 @@
   function fit() {
     const land = orientation && orientation !== "portrait";
     const vw = land ? PHOTO.h : PHOTO.w, vh = land ? PHOTO.w : PHOTO.h;
-    const pad = innerWidth < 700 ? 12 : 28;
-    const s = Math.min((stage.clientWidth - 2 * pad) / vw, (stage.clientHeight - 2 * pad) / vh, 1.3);
+    const pad = innerWidth < 700 ? 6 : 12;                 // as big as the stage allows, just clear of the bars
+    const s = Math.min((stage.clientWidth - 2 * pad) / vw, (stage.clientHeight - 2 * pad) / vh);
     device.style.setProperty("--s", Math.max(0.3, s).toFixed(4));
     device.style.setProperty("--rot", orientation === "land_right" ? "-90deg" : orientation === "land_left" ? "90deg" : "0deg");
   }
