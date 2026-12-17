@@ -1,0 +1,58 @@
+# Builds the web simulator and publishes it to GitHub Pages (kindledash.alenahan.net).
+# The site is static: this branch's site/ plus the main branch's renderer/ files, plus a fresh snapshot of
+# the data a browser can't fetch itself (news feeds, articles, photos, Yahoo Finance).
+# Nothing is committed: the snapshot only lives in the deployed site, so the repo doesn't grow.
+name: Pages
+
+on:
+  push:
+    branches: [web]
+  workflow_dispatch:
+  # GitHub only runs schedules from the default branch's copy of a workflow. To refresh news and stocks
+  # hourly, put a copy of this file on main too (it checks out the web branch itself).
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: web
+          path: web
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+          sparse-checkout: renderer
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pillow
+      - name: Snapshot news and stocks
+        run: python web/tools/snapshot.py main/renderer snapshot
+      - name: Build
+        run: python web/tools/build.py main/renderer _site snapshot
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

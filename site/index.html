@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>kindle-dash</title>
+<meta name="description" content="A working simulator of a jailbroken Kindle 4 turned into an e-ink dashboard. Press its buttons.">
+<meta name="theme-color" content="#e9e7e1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 44'%3E%3Crect x='1' y='1' width='30' height='42' rx='4' fill='%23888'/%3E%3Crect x='5' y='5' width='22' height='29' fill='%23d4d3cc'/%3E%3Crect x='13' y='36' width='6' height='5' rx='1' fill='%23555'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="device.png" as="image">
+</head>
+<body>
+<header class="bar">
+  <div class="title">
+    <h1>kindle-dash</h1>
+    <p>A Kindle 4 running my e-ink dashboard. Use its buttons.</p>
+  </div>
+  <div class="controls">
+    <div class="seg" id="orient" role="radiogroup" aria-label="Orientation">
+      <button type="button" role="radio" data-o="portrait" aria-checked="false">Portrait</button>
+      <button type="button" role="radio" data-o="land_left" aria-checked="true">Landscape</button>
+    </div>
+    <span class="locked" id="locked" hidden>Portrait on phones</span>
+  </div>
+</header>
+
+<main id="stage" aria-label="Kindle 4 simulator">
+  <div id="device" class="device" data-o="land_left">
+    <img class="photo" src="device.png" alt="Kindle 4" draggable="false">
+    <div class="screen" id="screen">
+      <canvas id="panel" width="600" height="800" aria-label="E-ink screen" role="img"></canvas>
+      <div class="grain" aria-hidden="true"></div>
+    </div>
+    <!-- hit areas, in the photo's pixel coordinates (746 x 1076; the screen is 600 x 800 at 76,97) -->
+    <button class="btn side" data-key="pg_ul" style="left:0;top:320px;width:40px;height:140px" aria-label="Page button, upper left" title="Page button"></button>
+    <button class="btn side" data-key="pg_ll" style="left:0;top:460px;width:40px;height:264px" aria-label="Page button, lower left" title="Page button"></button>
+    <button class="btn side" data-key="pg_ur" style="left:706px;top:320px;width:40px;height:140px" aria-label="Page button, upper right" title="Page button"></button>
+    <button class="btn side" data-key="pg_lr" style="left:706px;top:460px;width:40px;height:264px" aria-label="Page button, lower right" title="Page button"></button>
+    <button class="btn round" data-key="back" style="left:208px;top:962px" aria-label="Back" title="Back (Esc)"></button>
+    <button class="btn round" data-key="kbd" style="left:261px;top:962px" aria-label="Keyboard" title="Keyboard (K)"></button>
+    <button class="btn round" data-key="menu" style="left:447px;top:962px" aria-label="Menu" title="Menu (M)"></button>
+    <button class="btn round" data-key="home" style="left:501px;top:962px" aria-label="Home" title="Home (H)"></button>
+    <div class="fiveway" id="fiveway" style="left:328px;top:935px" role="group" aria-label="5-way controller">
+      <button class="dir up" data-key="up" aria-label="5-way up"></button>
+      <button class="dir down" data-key="down" aria-label="5-way down"></button>
+      <button class="dir left" data-key="left" aria-label="5-way left"></button>
+      <button class="dir right" data-key="right" aria-label="5-way right"></button>
+      <button class="dir center" data-key="select" aria-label="5-way press" title="Select (Enter)"></button>
+    </div>
+  </div>
+</main>
+
+<footer class="bar foot">
+  <p class="keys"><kbd>[</kbd> <kbd>]</kbd> page left / right · <kbd>←↑↓→</kbd> 5-way · <kbd>Enter</kbd> select · <kbd>Esc</kbd> back · <kbd>M</kbd> menu · <kbd>H</kbd> home · <kbd>K</kbd> keyboard</p>
+  <p>The real renderer, running in your browser. Weather and Wikipedia are live, news and stocks are refreshed hourly,
+    and Spotify, calendar, tasks and homelab are demo data.
+    <a href="https://github.com/aidanlenahan/kindle-dash">Source</a> · <button type="button" class="link" id="reset">Reset</button></p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

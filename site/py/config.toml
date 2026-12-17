@@ -1,0 +1,47 @@
+# kindle-dash config for the web simulator. Everything here is demo data: no real tokens, hosts or places.
+# The renderer code is the same as on the Kindle; demo.py answers the services that need an account.
+
+[kindle]
+host = ""
+
+[weather]
+zip = "10001"
+place = "New York, NY"
+latitude = 40.7506
+longitude = -73.9972
+temperature_unit = "fahrenheit"
+
+[display]
+clock_24h = false
+full_refresh_minutes = 30
+sleep_on_battery_minutes = 10
+sleep_plugged_in_minutes = 0
+
+[ntfy]
+server = "https://ntfy.demo"
+
+[calendar]
+ics = ["demo://calendar.ics"]
+days = 14
+
+[homelab]
+hosts = [
+  { name = "Proxmox", host = "10.0.0.2", port = 8006 },
+  { name = "NAS", host = "10.0.0.3", port = 445 },
+  { name = "Pi-hole", host = "10.0.0.4", port = 53 },
+  { name = "Home Assistant", host = "10.0.0.5", port = 8123 },
+  { name = "Media server", host = "10.0.0.6", port = 32400 },
+  { name = "Backup box", host = "10.0.0.7", port = 22 },
+]
+
+[board]
+topic = "kdash-board-demo"
+
+[spotify]
+client_id = "demo"
+client_secret = "demo"
+poll_seconds = 10
+
+[todontist]
+url = "https://todontist.demo"
+token = "demo"
