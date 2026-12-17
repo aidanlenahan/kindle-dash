@@ -216,11 +216,12 @@
     ["menu", "Menu", ["m"]],
     ["home", "Home", ["h", "Home"]],
     ["kbd", "Keyboard", ["k"]],
-    ["settings", "Open settings", ["?", ","]],
+    ["settings", "Open or close settings", ["/", "?", ","]],
   ];
   const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([a, , k]) => [a, k]));
   const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
   let KEYS = load("kd-keys", DEFAULT_KEYS);
+  if (JSON.stringify(KEYS.settings) === '["?",","]') KEYS.settings = [...DEFAULT_KEYS.settings];   // saved before / was added
   const actionFor = (k) => Object.keys(KEYS).find((a) => (KEYS[a] || []).some((x) => norm(x) === norm(k)));
 
   const INV = {
@@ -286,7 +287,10 @@
     renderKeys();
   });
   dialog.addEventListener("keydown", (e) => {
-    if (!capturing) return;
+    if (!capturing) {                                     // the settings shortcut closes it again
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && actionFor(e.key) === "settings") { e.preventDefault(); e.stopPropagation(); dialog.close(); }
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;

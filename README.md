@@ -33,7 +33,7 @@ upper ones go back and the lower ones forward; in landscape (turned clockwise, 5
 
 Keyboard: `[` / `]` page left / right, arrows for the 5-way (they follow the screen, so in landscape they map back
 to the physical direction), `Enter` select, `Esc` or `Backspace` back, `M` menu, `H` or `Home` home, `K` keyboard,
-`?` settings. All of them can be changed in Settings. Settings, timers, habits and the current screen are kept in
+`/` or `?` settings. All of them can be changed in Settings. Settings, timers, habits and the current screen are kept in
 localStorage.
 
 ## Run it locally
