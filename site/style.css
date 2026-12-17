@@ -164,12 +164,9 @@ dialog#settings::backdrop { background: rgba(30,29,26,.35); }
 .sheet section:last-child { border-bottom: 0; }
 .sheet h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .sheet .hint { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
-.keylist { display: grid; gap: 2px; margin-bottom: 10px; }
+.keylist { display: grid; gap: 4px; }
 .keyrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
-.keybtn { display: inline-flex; gap: 4px; min-width: 96px; justify-content: flex-end; padding: 4px 6px; border: 1px solid transparent;
-  border-radius: 6px; background: none; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
-.keybtn:hover { border-color: var(--line); background: #fff; }
-.keybtn.capturing { border-color: var(--fg); background: #fff; color: var(--fg); }
+.keyrow .keycaps { display: inline-flex; gap: 4px; }
 .sheet fieldset { border: 0; padding: 0; margin: 0 0 8px; }
 .sheet fieldset.row { display: flex; gap: 16px; align-items: center; font-size: 14px; }
 .sheet fieldset.row legend { float: left; margin-right: 6px; font-size: 14px; }

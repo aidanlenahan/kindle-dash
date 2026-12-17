@@ -216,12 +216,12 @@
     ["menu", "Menu", ["m"]],
     ["home", "Home", ["h", "Home"]],
     ["kbd", "Keyboard", ["k"]],
-    ["settings", "Open or close settings", ["/", "?", ","]],
+    ["settings", "Open or close settings", ["/", "?"]],
   ];
   const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([a, , k]) => [a, k]));
   const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
-  let KEYS = load("kd-keys", DEFAULT_KEYS);
-  if (JSON.stringify(KEYS.settings) === '["?",","]') KEYS.settings = [...DEFAULT_KEYS.settings];   // saved before / was added
+  const KEYS = DEFAULT_KEYS;
+  localStorage.removeItem("kd-keys");                      // shortcuts saved when they could be changed
   const actionFor = (k) => Object.keys(KEYS).find((a) => (KEYS[a] || []).some((x) => norm(x) === norm(k)));
 
   const INV = {
@@ -258,8 +258,8 @@
   const dialog = $("#settings");
   const label = (k) => ({ " ": "Space", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc" }[k]
     || (k.length === 1 ? k.toUpperCase() : k));
-  let capturing = null;
 
+  // a read-only list of the shortcuts
   function renderKeys() {
     const list = $("#keylist");
     list.textContent = "";
@@ -268,44 +268,16 @@
       row.className = "keyrow";
       const n = document.createElement("span");
       n.textContent = name;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "keybtn" + (capturing === a ? " capturing" : "");
-      b.dataset.action = a;
-      if (capturing === a) b.textContent = "Press a key…";
-      else for (const k of KEYS[a] || []) { const kb = document.createElement("kbd"); kb.textContent = label(k); b.append(kb); }
-      if (!(KEYS[a] || []).length && capturing !== a) b.textContent = "none";
-      b.setAttribute("aria-label", `${name}: change shortcut`);
-      row.append(n, b);
+      const keys = document.createElement("span");
+      keys.className = "keycaps";
+      for (const k of KEYS[a]) { const kb = document.createElement("kbd"); kb.textContent = label(k); keys.append(kb); }
+      row.append(n, keys);
       list.append(row);
     }
   }
-  $("#keylist").addEventListener("click", (e) => {
-    const b = e.target.closest(".keybtn");
-    if (!b) return;
-    capturing = capturing === b.dataset.action ? null : b.dataset.action;
-    renderKeys();
-  });
-  dialog.addEventListener("keydown", (e) => {
-    if (!capturing) {                                     // the settings shortcut closes it again
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && actionFor(e.key) === "settings") { e.preventDefault(); e.stopPropagation(); dialog.close(); }
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
-    if (e.key === "Escape" && capturing !== "back") { capturing = null; return renderKeys(); }
-    for (const a of Object.keys(KEYS)) KEYS[a] = (KEYS[a] || []).filter((x) => norm(x) !== norm(e.key));
-    KEYS[capturing] = [e.key];
-    capturing = null;
-    save("kd-keys", KEYS);
-    renderKeys();
+  dialog.addEventListener("keydown", (e) => {                // the settings shortcut closes it again
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && actionFor(e.key) === "settings") { e.preventDefault(); e.stopPropagation(); dialog.close(); }
   }, true);
-  $("#keys-reset").addEventListener("click", () => {
-    KEYS = { ...DEFAULT_KEYS };
-    save("kd-keys", {});
-    renderKeys();
-  });
 
   function syncForm() {
     for (const el of dialog.querySelectorAll("[data-pref]")) {
@@ -338,13 +310,11 @@
   }
 
   function openSettings() {
-    capturing = null;
     renderKeys();
     syncForm();
     dialog.showModal();
   }
   $("#open-settings").addEventListener("click", (e) => { e.currentTarget.blur(); openSettings(); });
-  dialog.addEventListener("close", () => { capturing = null; });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });   // click outside
 
   async function resetSim() {
