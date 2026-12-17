@@ -5,6 +5,10 @@
   const INK = [36, 35, 33], PAPER = [212, 211, 204];      // 16 grays between these, like the K4 panel
   const GHOST = 0.05;                                         // what a partial refresh leaves of the old image
   const PHOTO = { w: 746, h: 1076 };
+  const PREFS = (() => {
+    const d = { flash: true, ghost: true, haptics: true, plugged: true, battery: 86 };
+    try { return { ...d, ...JSON.parse(localStorage.getItem("kd-prefs") || "{}") }; } catch { return d; }
+  })();
 
   const $ = (s) => document.querySelector(s);
   const canvas = $("#panel"), ctx = canvas.getContext("2d", { alpha: false });
@@ -48,8 +52,9 @@
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       }
     }
-    if (x1 < 0) {                                             // nothing visible changed
-      for (let i = 0; i < N; i++) shown[i] = px[i] + (shown[i] - px[i]) * GHOST;
+    const ghost = PREFS.ghost ? GHOST : 0;
+    if (x1 < 0 || !PREFS.flash) {                             // nothing visible changed, or no flashing wanted
+      for (let i = 0; i < N; i++) shown[i] = px[i] + (shown[i] - px[i]) * ghost;
       return blit(shown);
     }
     const mid = new Float32Array(shown);
@@ -59,12 +64,13 @@
     }
     blit(mid);
     await wait(90);
-    for (let i = 0; i < N; i++) shown[i] = px[i] + (shown[i] - px[i]) * GHOST;
+    for (let i = 0; i < N; i++) shown[i] = px[i] + (shown[i] - px[i]) * ghost;
     blit(shown);
   }
 
   async function full(px) {
     // the K4's full refresh: the old image inverts, the panel goes black, then white, then the new image
+    if (!PREFS.flash) { for (let i = 0; i < N; i++) shown[i] = px[i]; return blit(shown); }
     const inv = new Float32Array(N);
     for (let i = 0; i < N; i++) inv[i] = 255 - shown[i];
     blit(inv); await wait(110);
@@ -87,6 +93,7 @@
     const m = ev.data;
     if (m.type === "progress") return bootScreen(m.pct, m.text);
     if (m.type === "error") return bootScreen(100, "Couldn't start: " + m.message);
+    if (m.type === "state") { try { localStorage.setItem("kd-state", m.text); } catch { /* full or blocked */ } return; }
     const p = pending.get(m.id);
     pending.delete(m.id);
     if (m.error) console.error(m.error);
@@ -186,7 +193,7 @@
   function press(key) {
     const el = BY_KEY[key];
     if (el) { el.classList.add("pressed"); setTimeout(() => el.classList.remove("pressed"), 140); }
-    if (navigator.vibrate) navigator.vibrate(8);
+    if (PREFS.haptics && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(8);
     if (!ready) return;
     queue = queue.then(async () => show(await call("press", key)));
   }
@@ -195,45 +202,165 @@
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); press(key); } });
   }
 
-  // keyboard: arrows follow the screen, so in landscape they map back to the physical 5-way
+  // ---- keyboard shortcuts (rebindable in Settings). Directions follow the screen: in landscape they map
+  // back to the physical 5-way and page buttons, so "page right" is whichever page button goes forward.
+  const ACTIONS = [
+    ["pageLeft", "Page left (back)", ["[", "PageUp"]],
+    ["pageRight", "Page right (forward)", ["]", "PageDown"]],
+    ["up", "5-way up", ["ArrowUp"]],
+    ["down", "5-way down", ["ArrowDown"]],
+    ["left", "5-way left", ["ArrowLeft"]],
+    ["right", "5-way right", ["ArrowRight"]],
+    ["select", "5-way press (select)", ["Enter", " "]],
+    ["back", "Back", ["Escape", "Backspace"]],
+    ["menu", "Menu", ["m"]],
+    ["home", "Home", ["h", "Home"]],
+    ["kbd", "Keyboard", ["k"]],
+    ["settings", "Open settings", ["?", ","]],
+  ];
+  const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([a, , k]) => [a, k]));
+  const norm = (k) => (k.length === 1 ? k.toLowerCase() : k);
+  let KEYS = load("kd-keys", DEFAULT_KEYS);
+  const actionFor = (k) => Object.keys(KEYS).find((a) => (KEYS[a] || []).some((x) => norm(x) === norm(k)));
+
   const INV = {
     land_right: { left: "up", down: "left", right: "down", up: "right" },
     land_left: { right: "up", down: "right", left: "down", up: "left" },
   };
+  function physical(action) {
+    if (action === "pageLeft") return orientation === "land_left" ? "pg_ll" : "pg_ul";
+    if (action === "pageRight") return orientation === "land_left" ? "pg_ur" : "pg_lr";
+    if (["up", "down", "left", "right"].includes(action)) return (INV[orientation] || {})[action] || action;
+    return action;
+  }
+
   addEventListener("keydown", (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("a, .foot button")) return;
-    const arrows = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
-    let key = null;
-    if (arrows[e.key]) key = (INV[orientation] || {})[arrows[e.key]] || arrows[e.key];
-    else if (e.key === "Enter" || e.key === " ") key = "select";
-    // [ and ]: the page button that goes left (back) or right (forward) in this orientation. Portrait: the
-    // upper buttons go back, the lower ones forward. Landscape (5-way on the left): the other way round.
-    else if (e.key === "]" || e.key === "PageDown") key = orientation === "land_left" ? "pg_ur" : "pg_lr";
-    else if (e.key === "[" || e.key === "PageUp") key = orientation === "land_left" ? "pg_ll" : "pg_ul";
-    else if (/^[mM]$/.test(e.key)) key = "menu";
-    else if (/^[hH]$/.test(e.key) || e.key === "Home") key = "home";
-    else if (/^[kK]$/.test(e.key)) key = "kbd";
-    else if (e.key === "Escape" || e.key === "Backspace") key = "back";
-    if (!key) return;
+    if (dialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("a, button:not([data-key])")) return;
+    const action = actionFor(e.key);
+    if (!action) return;
     e.preventDefault();
-    if (e.repeat && !arrows[e.key]) return;               // held arrows repeat like the 5-way; other keys don't
-    press(key);
+    if (action === "settings") return openSettings();
+    if (e.repeat && !["up", "down", "left", "right"].includes(action)) return;   // only the 5-way repeats
+    press(physical(action));
   });
 
-  $("#reset").addEventListener("click", async () => {
+  // ---- preferences
+  function load(name, fallback) {
+    try { return { ...fallback, ...JSON.parse(localStorage.getItem(name) || "{}") }; } catch { return { ...fallback }; }
+  }
+  function save(name, value) {
+    try { localStorage.setItem(name, JSON.stringify(value)); } catch { /* storage full or blocked */ }
+  }
+
+  // ---- settings dialog
+  const dialog = $("#settings");
+  const label = (k) => ({ " ": "Space", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc" }[k]
+    || (k.length === 1 ? k.toUpperCase() : k));
+  let capturing = null;
+
+  function renderKeys() {
+    const list = $("#keylist");
+    list.textContent = "";
+    for (const [a, name] of ACTIONS) {
+      const row = document.createElement("div");
+      row.className = "keyrow";
+      const n = document.createElement("span");
+      n.textContent = name;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "keybtn" + (capturing === a ? " capturing" : "");
+      b.dataset.action = a;
+      if (capturing === a) b.textContent = "Press a key…";
+      else for (const k of KEYS[a] || []) { const kb = document.createElement("kbd"); kb.textContent = label(k); b.append(kb); }
+      if (!(KEYS[a] || []).length && capturing !== a) b.textContent = "none";
+      b.setAttribute("aria-label", `${name}: change shortcut`);
+      row.append(n, b);
+      list.append(row);
+    }
+  }
+  $("#keylist").addEventListener("click", (e) => {
+    const b = e.target.closest(".keybtn");
+    if (!b) return;
+    capturing = capturing === b.dataset.action ? null : b.dataset.action;
+    renderKeys();
+  });
+  dialog.addEventListener("keydown", (e) => {
+    if (!capturing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
+    if (e.key === "Escape" && capturing !== "back") { capturing = null; return renderKeys(); }
+    for (const a of Object.keys(KEYS)) KEYS[a] = (KEYS[a] || []).filter((x) => norm(x) !== norm(e.key));
+    KEYS[capturing] = [e.key];
+    capturing = null;
+    save("kd-keys", KEYS);
+    renderKeys();
+  }, true);
+  $("#keys-reset").addEventListener("click", () => {
+    KEYS = { ...DEFAULT_KEYS };
+    save("kd-keys", {});
+    renderKeys();
+  });
+
+  function syncForm() {
+    for (const el of dialog.querySelectorAll("[data-pref]")) {
+      const v = PREFS[el.dataset.pref];
+      if (el.type === "checkbox") el.checked = !!v; else el.value = String(v);
+    }
+    for (const el of dialog.querySelectorAll("input[name=orient]")) el.checked = (el.value === "portrait") === (wanted() === "portrait");
+    $("#orient-field").disabled = forcedPortrait();
+    $("#batt-val").textContent = PREFS.battery + "%";
+    $("#battery").disabled = PREFS.plugged;
+  }
+  dialog.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.name === "orient") {
+      localStorage.setItem("kd-orient", el.value);
+      return applyWanted();
+    }
+    if (!el.dataset.pref) return;
+    PREFS[el.dataset.pref] = el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value;
+    save("kd-prefs", PREFS);
+    syncForm();
+    if (el.dataset.pref === "plugged" || el.dataset.pref === "battery") sendPower();
+  });
+  let powerTimer = null;
+  function sendPower() {
+    clearTimeout(powerTimer);
+    powerTimer = setTimeout(() => {
+      if (ready) queue = queue.then(async () => show(await call("power", { battery: PREFS.battery, plugged: PREFS.plugged })));
+    }, 250);
+  }
+
+  function openSettings() {
+    capturing = null;
+    renderKeys();
+    syncForm();
+    dialog.showModal();
+  }
+  $("#open-settings").addEventListener("click", (e) => { e.currentTarget.blur(); openSettings(); });
+  dialog.addEventListener("close", () => { capturing = null; });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });   // click outside
+
+  async function resetSim() {
     if (!ready || !confirm("Reset the simulator? Timers, settings, habits and tallies go back to the start.")) return;
+    localStorage.removeItem("kd-state");
     queue = queue.then(async () => show(await call("reset")));
-  });
+    if (dialog.open) dialog.close();
+  }
+  $("#reset").addEventListener("click", resetSim);
+  $("#sim-reset").addEventListener("click", resetSim);
 
-  // ---- start: first frame, then the renderer's watcher/minute loop every 5 s
-  call("orient", wanted()).then(async (fr) => {
-    ready = true;
-    orientation = null;                                     // let show() apply whatever the frame says
-    await show(fr);
-    setInterval(() => { if (!document.hidden) queue = queue.then(async () => show(await call("tick"))); }, 5000);
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && ready) queue = queue.then(async () => show(await call("tick")));
-  });
+  // ---- start: saved state in, first frame, then the renderer's watcher/minute loop every 5 s
+  const tick = () => { if (!document.hidden && ready) queue = queue.then(async () => show(await call("tick"))); };
+  call("init", { state: localStorage.getItem("kd-state"), power: { battery: PREFS.battery, plugged: PREFS.plugged } })
+    .then(() => call("orient", wanted()))
+    .then(async (fr) => {
+      ready = true;
+      orientation = null;                                   // let show() apply whatever the frame says
+      await show(fr);
+      setInterval(tick, 5000);
+    });
+  document.addEventListener("visibilitychange", tick);
 })();

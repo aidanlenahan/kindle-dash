@@ -1,0 +1,316 @@
+{
+ "key": [
+  [
+   "https://feeds.bbci.co.uk/news/world/rss.xml",
+   "https://feeds.npr.org/1001/rss.xml"
+  ],
+  2
+ ],
+ "t": 1797490741.9394007,
+ "data": [
+  {
+   "title": "Trump vetoes Epstein files bill minutes before deadline",
+   "source": "BBC News",
+   "when": "2026-12-17T01:10:50",
+   "summary": "The bill would have become a law compelling his administration to release more files connected to the late sex offender.",
+   "link": "https://www.bbc.co.uk/news/articles/c6x2wvzz2ez1o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/056a/live/0519ce00-f9da-11f1-830b-53a5094f355f.jpg"
+  },
+  {
+   "title": "Trump vetoes second Epstein transparency bill",
+   "source": "NPR Topics: News",
+   "when": "2026-12-17T00:26:09",
+   "summary": "The veto is only the president's third in his second term. It signals his disapproval on a bipartisan issue where his party has once again gone against his wishes.",
+   "link": "https://www.npr.org/2026/12/17/nx-s1-6070704/donald-trump-veto-jeffrey-epstein",
+   "image": null
+  },
+  {
+   "title": "Four UN peacekeepers killed by Israeli artillery in southern Syria, agency says",
+   "source": "BBC News",
+   "when": "2026-12-16T23:43:02",
+   "summary": "The Israeli military says the Nepalese peacekeepers were killed when artillery fire \u201cinadvertently\u201d hit a UN position in the Golan Heights.",
+   "link": "https://www.bbc.co.uk/news/articles/c6j9mkke711no?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/d609/live/c5bcdb40-f97e-11f1-857b-116d6e26972c.jpg"
+  },
+  {
+   "title": "Former Bachelor Australia star pleads guilty to strangling wife",
+   "source": "BBC News",
+   "when": "2026-12-16T21:00:49",
+   "summary": "Sam Wood, who rose to fame in 2015 on the reality TV show, was charged in October with two domestic violence offences.",
+   "link": "https://www.bbc.co.uk/news/articles/cmx288nrnrr2o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/bfd8/live/f978a480-c2ad-11f1-bb9a-fd58761e0615.jpg"
+  },
+  {
+   "title": "Two catchy songs, one familiar tune and a $10m dispute",
+   "source": "BBC News",
+   "when": "2026-12-16T20:51:07",
+   "summary": "The BBC's Shaimaa Khalil breaks down the latest on the lawsuit between Gotye and Doechii over the use his song Somebody That I Used to Know.",
+   "link": "https://www.bbc.co.uk/news/videos/cqe877nn938no?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/ee0b/live/a9e08420-f9bb-11f1-b462-6bbda1ac84cb.jpg"
+  },
+  {
+   "title": "Covid disrupted Radhika's schooling at 10. Five years on, has she caught up?",
+   "source": "BBC News",
+   "when": "2026-12-16T20:42:43",
+   "summary": "Radhika was 10 when the BBC first met her in India's Jharkhand state in 2021. Five years on, she still struggles to read.",
+   "link": "https://www.bbc.co.uk/news/articles/c6gm304ey2yko?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/a8f4/live/d956aca0-f91d-11f1-82c0-4df17a7fd7e0.jpg"
+  },
+  {
+   "title": "Young Africans hired to play video games for Chinese players",
+   "source": "BBC News",
+   "when": "2026-12-16T20:28:36",
+   "summary": "Delta Force players in China pay young African gamers to play the boring bits of the game.",
+   "link": "https://www.bbc.co.uk/news/articles/c6eq4d5x02y2o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/516d/live/49613700-f94a-11f1-8195-9b194497d3ab.png"
+  },
+  {
+   "title": "Blair was keen to build relationship with Putin, new files containing 1999 phone call reveal",
+   "source": "BBC News",
+   "when": "2026-12-16T19:59:09",
+   "summary": "New documents released by the Cabinet Office shed light on Tony Blair's dealings with global leaders.",
+   "link": "https://www.bbc.co.uk/news/articles/cq98xz602kepo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/9eb1/live/24f1f360-f967-11f1-aa4a-73337801dd7a.jpg"
+  },
+  {
+   "title": "Vulnerable girls groomed by Russia to poison soldiers in Ukraine",
+   "source": "BBC News",
+   "when": "2026-12-16T19:30:57",
+   "summary": "Around 60 Ukrainian soldiers have fallen victim to the tactic, police say, and a number of the suspects were children.",
+   "link": "https://www.bbc.co.uk/news/articles/ck86824g8351o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/6a28/live/8fe2fc80-f581-11f1-9aeb-93c1e64a38f2.jpg"
+  },
+  {
+   "title": "A Trump order led to an English-only federal voter registration form and a lawsuit",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T17:57:06",
+   "summary": "Civil rights groups argue Trump officials discriminated against naturalized U.S. citizens by removing links to translations of federal voter registration forms and other resources in 20 languages.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6080202/federal-voter-registration-form-multilingual-support",
+   "image": null
+  },
+  {
+   "title": "Rep. Henry Cuellar, who Trump pardoned, may now be facing a censure in the House",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T17:52:15",
+   "summary": "The House ethics committee has recommended the Texas Democrat face a censure vote after concluding he took hundreds of thousands of dollars in \"impermissible payments\" from foreign entities.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6081614/henry-cuellar-house-ethics-committee",
+   "image": null
+  },
+  {
+   "title": "Q was deported before she could apply for asylum. Months later, she was fatally beaten",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T17:38:59",
+   "summary": "A trans woman was killed just months after she was deported from the U.S. to her native Venezuela.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6072462/q-was-deported-before-she-could-apply-for-asylum-months-later-she-was-fatally-beaten",
+   "image": null
+  },
+  {
+   "title": "Latvian security guard jailed for spying for Russia",
+   "source": "BBC News",
+   "when": "2026-12-16T17:15:30",
+   "summary": "Igors Andrejevs is jailed for eight years for gathering information on Ukraine supporters and border defences.",
+   "link": "https://www.bbc.co.uk/news/articles/cmg46747990qo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/5278/live/b9e8a270-f98a-11f1-b462-6bbda1ac84cb.png"
+  },
+  {
+   "title": "Google says it will let schools turn off its AI features following a $1B settlement",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T17:01:42",
+   "summary": "Google said it will let schools turn off AI features in its search engine following a $1 billion settlement with the FTC, which accused the tech giant of deceptively integrating AI into software.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6081681/google-says-it-will-let-schools-turn-off-its-ai-features-following-a-1b-settlement",
+   "image": null
+  },
+  {
+   "title": "Supreme Court to hear Trump's appeal of E. Jean Carroll defamation verdict",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T16:52:47",
+   "summary": "The Supreme Court revived President Trump's challenge to a multi-million dollar jury award won by writer E. Jean Carroll.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6081351/e-jean-carroll-trump-defamation-supreme-court",
+   "image": null
+  },
+  {
+   "title": "US Supreme Court to review E Jean Carroll judgement against Trump",
+   "source": "BBC News",
+   "when": "2026-12-16T16:50:42",
+   "summary": "The US president was ordered in 2024 to pay $83m (\u00a366m) to writer E Jean Carroll for defaming her.",
+   "link": "https://www.bbc.co.uk/news/articles/c52e8997z3zwo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/6f3c/live/131b85e0-f965-11f1-86f1-6bc2a33d8627.jpg"
+  },
+  {
+   "title": "BBC Verify breaks down CCTV footage showing moments before deadly New York subway attack",
+   "source": "BBC News",
+   "when": "2026-12-16T16:30:21",
+   "summary": "Newly released footage played in court shows the build up to the killing of Liang Jie Cai last month.",
+   "link": "https://www.bbc.co.uk/news/videos/cmze74wwx2y3o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/5997/live/f23d6310-f8e3-11f1-8195-9b194497d3ab.png"
+  },
+  {
+   "title": "'They give us joy' - Millions of migrating monarch butterflies arrive in Mexico",
+   "source": "BBC News",
+   "when": "2026-12-16T16:19:43",
+   "summary": "The butterflies began their trip in Canada between late August and September to make the two-month journey ahead of winter.",
+   "link": "https://www.bbc.co.uk/news/videos/cqy8004g4xd8o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/2c66/live/18c1ca00-f996-11f1-83aa-1be806eb3ef7.jpg"
+  },
+  {
+   "title": "'Morning Edition' hosts revisit their favorite interviews of 2026",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T15:51:51",
+   "summary": "Curious what we talked about this year beyond the headlines? Here are eight Morning Edition interviews worth a second listen.",
+   "link": "https://www.npr.org/2026/12/16/g-s1-159699/morning-edition-favorite-interviews-2026",
+   "image": null
+  },
+  {
+   "title": "US immigration agent charged in Alex Pretti's death continues to avoid arrest",
+   "source": "BBC News",
+   "when": "2026-12-16T14:26:16",
+   "summary": "A nationwide arrest warrant has been issued for Jesus Ochoa, who has been charged with murder over the killing of the US citizen.",
+   "link": "https://www.bbc.co.uk/news/articles/c8wy599yl94no?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/c2b8/live/3ce58280-f975-11f1-be5f-ddde268a644a.jpg"
+  },
+  {
+   "title": "A blue 5-gallon bucket went viral over the weekend. Yep, a bucket",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T13:37:36",
+   "summary": "When 26-year-old Carter Nelson's dad saw a problem with the classic 5-gallon bucket, Nelson, an entrepreneur in Minneapolis, got to work. He designed a new one \u2014 and now, social media can't get enough.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6079958/bucket-viral-bluesky-multipail",
+   "image": null
+  },
+  {
+   "title": "US prosecutors re-file child sex abuse charges against actor Timothy Busfield",
+   "source": "BBC News",
+   "when": "2026-12-16T13:10:29",
+   "summary": "The star faces accusations from child actors he worked with on TV series The Cleaning Lady. He denies any wrongdoing.",
+   "link": "https://www.bbc.co.uk/news/articles/cr1ewx1n0ejvo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/d9d2/live/ddd16cc0-c9b1-11f1-a04a-83cd2533e4f9.jpg"
+  },
+  {
+   "title": "Florida couple charged after pet raccoon kills baby at nursery",
+   "source": "BBC News",
+   "when": "2026-12-16T12:46:06",
+   "summary": "Police allege the raccoon, which will be euthanised, was left \"free to roam\" at the home-operated nursery.",
+   "link": "https://www.bbc.co.uk/news/articles/cxlyl4ey63lqo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/f744/live/f8322e00-f964-11f1-a11e-7d1d67700488.jpg"
+  },
+  {
+   "title": "Cuba says it is releasing more than 700 prisoners ahead of Christmas",
+   "source": "BBC News",
+   "when": "2026-12-16T12:45:34",
+   "summary": "Only a handful are reported by opposition media to have so far been released, including some political prisoners.",
+   "link": "https://www.bbc.co.uk/news/articles/cqvg200n0877o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/cc7a/live/1b9e84f0-f966-11f1-aa4a-73337801dd7a.jpg"
+  },
+  {
+   "title": "What can a Democrat-controlled Congress do with Trump in the White House?",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T11:45:02",
+   "summary": "The New York Times Chief Congressional Correspondent Carl Hulse takes stock of the dramatic changes coming to Washington in January, as Democrats control the House and Senate with healthy majorities.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6080365/what-can-a-democrat-controlled-congress-do-with-trump-in-the-white-house",
+   "image": null
+  },
+  {
+   "title": "A new maternity billing system starts Jan. 1 and it's no bundle of joy",
+   "source": "NPR Topics: News",
+   "when": "2026-12-16T11:32:04",
+   "summary": "For patients who are expecting a baby, the scheduled Jan. 1 switch to \u00e0 la carte maternity care billing may result in more copayments and higher out-of-pocket costs.",
+   "link": "https://www.npr.org/2026/12/16/nx-s1-6072178/health-insurance-pregnancy-birth-costs-affordability",
+   "image": null
+  },
+  {
+   "title": "Israel PM condemns 'racist' attacks on Arabs at anti-government protest",
+   "source": "BBC News",
+   "when": "2026-12-16T11:02:12",
+   "summary": "Gadi Eisenkot says demonstrators in Jerusalem crossed a \"red line\" by attacking passers-by and motorists.",
+   "link": "https://www.bbc.co.uk/news/articles/ckj05l606jggo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/fdbd/live/945e3830-f962-11f1-8195-9b194497d3ab.jpg"
+  },
+  {
+   "title": "Ex-Goldman Sachs banker jailed for 10 years in US for bribing Ghanaian officials",
+   "source": "BBC News",
+   "when": "2026-12-16T10:46:04",
+   "summary": "The US court did not name the officials involved and no-one in Ghana has been charged over the matter.",
+   "link": "https://www.bbc.co.uk/news/articles/c9rkgy38xz4ko?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/d55f/live/23d44e60-f967-11f1-a177-cdd300155b36.png"
+  },
+  {
+   "title": "US envoys Kushner and Witkoff attend largest Ukraine-Russia prisoner swap",
+   "source": "BBC News",
+   "when": "2026-12-16T09:22:58",
+   "summary": "Over 2,000 prisoners-of-war were swapped between Tuesday and Wednesday in Belarus - the largest exchange of its kind since the start of Russia's war.",
+   "link": "https://www.bbc.co.uk/news/articles/cwdr18prkzj2o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/cb67/live/7908c820-f94e-11f1-a11e-7d1d67700488.jpg"
+  },
+  {
+   "title": "France's National Rally criticised over plan to attend tribute to Auschwitz survivor",
+   "source": "BBC News",
+   "when": "2026-12-16T09:21:56",
+   "summary": "Marine Le Pen said a national tribute was for the whole country after Ginette Kolinka's family urged the National Rally not to take part.",
+   "link": "https://www.bbc.co.uk/news/articles/cmpqrg33388yo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/bda7/live/451eeab0-f950-11f1-b36e-f5b06db2f034.jpg"
+  },
+  {
+   "title": "Former Ohio missionary jailed for 33 years for child sexual abuse in Haiti",
+   "source": "BBC News",
+   "when": "2026-12-16T08:27:46",
+   "summary": "Jeriah West, 45, told police he had molested more than 30 boys in Haiti over the course of 15 years.",
+   "link": "https://www.bbc.co.uk/news/articles/cj62pyx0zvlro?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/1fff/live/55c2d500-f939-11f1-a11e-7d1d67700488.jpg"
+  },
+  {
+   "title": "'Agonising wait' for families of miners trapped in India's West Bengal",
+   "source": "BBC News",
+   "when": "2026-12-16T06:44:47",
+   "summary": "The BBC's South Asia correspondent Azadeh Moshiri reports from the scene as rescuers try to reach the remaining trapped miners.",
+   "link": "https://www.bbc.co.uk/news/videos/ck7v2pg5jyq3o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/4189/live/2d84ed40-f942-11f1-a177-cdd300155b36.jpg"
+  },
+  {
+   "title": "Unrest challenges Lebanese government's pledge to disarm Hezbollah",
+   "source": "BBC News",
+   "when": "2026-12-16T01:09:13",
+   "summary": "At the heart of the standoff is an issue that has long divided the country: Hezbollah's arsenal, and the question of who has the right to keep weapons.",
+   "link": "https://www.bbc.co.uk/news/articles/c3rrgyz9gj4qo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/d537/live/1a5f1900-f917-11f1-a177-cdd300155b36.jpg"
+  },
+  {
+   "title": "Five dead after eating anthrax-infected hippo meat in Kenya",
+   "source": "BBC News",
+   "when": "2026-12-16T00:41:11",
+   "summary": "Authorities are urging people to avoid slaughtering livestock at home and have announced quarantine measures.",
+   "link": "https://www.bbc.co.uk/news/articles/c6205rz9np0ro?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/044f/live/6ed0cf40-f90f-11f1-aa03-45dfc36afd8b.jpg"
+  },
+  {
+   "title": "Avengers Doomsday: Reviews pan Marvel's hyped reunion",
+   "source": "BBC News",
+   "when": "2026-12-15T23:54:22",
+   "summary": "Critics have questioned if Marvel's multiverse crossover blockbuster is the worst ever film from the franchise.",
+   "link": "https://www.bbc.co.uk/news/articles/cvkg5k91lj10o?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/9831/live/634ec630-f8fc-11f1-8195-9b194497d3ab.jpg"
+  },
+  {
+   "title": "G20 exposes rifts between Trump and allies on Russia",
+   "source": "BBC News",
+   "when": "2026-12-15T20:44:27",
+   "summary": "The BBC's Sarah Smith highlights key moments from the summit - and the disagreements that surfaced between the US and its closest partners.",
+   "link": "https://www.bbc.co.uk/news/videos/c6pv9gd1gg8ko?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/f1e9/live/8b4eb760-f8ef-11f1-a177-cdd300155b36.jpg"
+  },
+  {
+   "title": "Ballet helps children in Nairobi's biggest slum leap towards their dreams",
+   "source": "BBC News",
+   "when": "2026-12-15T19:25:42",
+   "summary": "Crime, teenage pregnancy and a lack of safe spaces for children are among the challenges facing families in Kibera slum.",
+   "link": "https://www.bbc.co.uk/news/articles/cqvg25dxv73eo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/1f83/live/ca107440-f889-11f1-9640-53a78e398cb4.jpg"
+  },
+  {
+   "title": "They built a $200m migrant bail empire - now they face disturbing allegations of abuse",
+   "source": "BBC News",
+   "when": "2026-12-15T19:23:55",
+   "summary": "Five young men have come forward with sexual assault allegations against the former owners of a major US immigration business.",
+   "link": "https://www.bbc.co.uk/news/articles/c84gnvkrqzkqo?at_medium=RSS&at_campaign=rss",
+   "image": "https://ichef.bbci.co.uk/ace/standard/480/cpsprodpb/7fc4/live/ed217350-ee9b-11f1-a094-5fdc692f3e33.jpg"
+  }
+ ]
+}

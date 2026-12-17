@@ -22,6 +22,9 @@
       <button type="button" role="radio" data-o="land_left" aria-checked="true">Landscape</button>
     </div>
     <span class="locked" id="locked" hidden>Portrait on phones</span>
+    <button type="button" class="gear" id="open-settings" aria-label="Settings" title="Settings (?)">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.8 1.7 1l.4 2.5h4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
+    </button>
   </div>
 </header>
 
@@ -52,11 +55,54 @@
 </main>
 
 <footer class="bar foot">
-  <p class="keys"><kbd>[</kbd> <kbd>]</kbd> page left / right · <kbd>←↑↓→</kbd> 5-way · <kbd>Enter</kbd> select · <kbd>Esc</kbd> back · <kbd>M</kbd> menu · <kbd>H</kbd> home · <kbd>K</kbd> keyboard</p>
-  <p>The real renderer, running in your browser. Weather and Wikipedia are live, news and stocks are refreshed hourly,
-    and Spotify, calendar, tasks and homelab are demo data.
+  <p class="keys"><kbd>[</kbd> <kbd>]</kbd> page · <kbd>←↑↓→</kbd> 5-way · <kbd>Enter</kbd> select · <kbd>?</kbd> all shortcuts and settings</p>
+  <p>The real renderer, running in your browser. Weather and Wikipedia are live, news and stocks are a snapshot from
+    Dec 17, 2026, and Spotify, calendar, tasks and homelab are demo data.
     <a href="https://github.com/aidanlenahan/kindle-dash">Source</a> · <button type="button" class="link" id="reset">Reset</button></p>
 </footer>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="sheet">
+    <header>
+      <h2 id="settings-title">Settings</h2>
+      <button class="x" value="close" aria-label="Close">×</button>
+    </header>
+
+    <section class="kb-section">
+      <h3>Keyboard shortcuts</h3>
+      <p class="hint">Click a shortcut, then press the new key. Directions follow the screen, so they work the same in
+        either orientation.</p>
+      <div id="keylist" class="keylist"></div>
+      <button type="button" class="link" id="keys-reset">Restore default shortcuts</button>
+    </section>
+
+    <section>
+      <h3>Display</h3>
+      <fieldset id="orient-field" class="row">
+        <legend>Orientation</legend>
+        <label><input type="radio" name="orient" value="land_left"> Landscape</label>
+        <label><input type="radio" name="orient" value="portrait"> Portrait</label>
+      </fieldset>
+      <label class="check"><input type="checkbox" data-pref="flash"> Flash on full refresh, like the real panel</label>
+      <label class="check"><input type="checkbox" data-pref="ghost"> Faint ghosting after partial refreshes</label>
+      <label class="check"><input type="checkbox" data-pref="haptics"> Vibrate on button presses (phones)</label>
+    </section>
+
+    <section>
+      <h3>Power</h3>
+      <label class="check"><input type="checkbox" data-pref="plugged"> Plugged in (unplug it to see the sleep timeout
+        and the battery warning)</label>
+      <label class="range">Battery <input type="range" id="battery" data-pref="battery" min="1" max="100" step="1">
+        <output id="batt-val"></output></label>
+    </section>
+
+    <section>
+      <h3>Simulator</h3>
+      <p class="hint">Timers, settings, habits, tallies and the current screen are saved in this browser.</p>
+      <button type="button" class="danger" id="sim-reset">Reset simulator</button>
+    </section>
+  </form>
+</dialog>
 
 <script src="app.js"></script>
 </body>

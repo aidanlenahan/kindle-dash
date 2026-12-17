@@ -1,10 +1,13 @@
 // Runs the kindle-dash renderer (Python + Pillow, via Pyodide) off the page's main thread.
-// Messages in:  {id, op: "press"|"tick"|"frame"|"orient"|"power"|"reset", arg}
-// Messages out: {type: "progress", pct, text} while loading, then {type: "result", id, frame}.
+// Messages in:  {id, op: "init"|"press"|"tick"|"frame"|"orient"|"power"|"reset", arg}; "init" comes first,
+//               with the state the page saved in localStorage (a worker can't reach localStorage itself).
+// Messages out: {type: "progress", pct, text} while loading, {type: "result", id, frame} per message, and
+//               {type: "state", text} after anything that may have changed the state, for the page to save.
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/";
 importScripts(PYODIDE + "pyodide.js");
 
-let py = null, sim = null, ready = null, saveTimer = null;
+let py = null, sim = null, ready = null, gotInit;
+const initArg = new Promise((ok) => { gotInit = ok; });
 const progress = (pct, text) => postMessage({ type: "progress", pct, text });
 
 async function fetchBytes(path, tries = 3) {
@@ -26,14 +29,6 @@ function untar(bytes, dir) {
   py.FS.unlink("/tmp/in.tar");
 }
 
-function syncfs(populate) {
-  return new Promise((ok) => py.FS.syncfs(populate, (err) => { if (err) console.warn("syncfs", err); ok(); }));
-}
-
-function saveSoon() {                       // keep the state folder in IndexedDB (timers, settings, habits...)
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => syncfs(false), 800);
-}
 
 async function boot() {
   progress(4, "Loading Python");
@@ -42,8 +37,6 @@ async function boot() {
   await py.loadPackage(["pillow", "tzdata"]);
   progress(62, "Loading the renderer");
   py.FS.mkdirTree("/kdash/state");
-  py.FS.mount(py.FS.filesystems.IDBFS, {}, "/kdash/state");
-  await syncfs(true);
   const [code, data] = await Promise.all([
     fetchBytes("kdash.tar"),
     fetchBytes("data.tar").catch((e) => { console.warn("no news/stocks snapshot", e); return null; }),
@@ -54,8 +47,10 @@ async function boot() {
   progress(92, "Starting the dashboard");
   py.runPython("import sys; sys.path.insert(0, '/kdash/py')");
   sim = py.pyimport("sim");
+  const init = await initArg;
+  sim.import_state(init.state || null);
   sim.setup("/kdash/snap");
-  await syncfs(false);
+  if (init.power) sim.set_power(init.power.battery, init.power.plugged);
   progress(100, "Ready");
 }
 
@@ -76,6 +71,7 @@ function run(op, arg) {
     case "boot": return toJs(sim.boot_screen(arg));
     case "restarting": return toJs(sim.restarting());
     case "reset": sim.reset(); sim.setup("/kdash/snap"); return toJs(sim.frame("full"));
+    case "init": return null;
   }
   throw new Error("unknown op " + op);
 }
@@ -84,6 +80,7 @@ ready = boot().catch((e) => postMessage({ type: "error", message: String(e && e.
 
 onmessage = async (ev) => {
   const { id, op, arg } = ev.data;
+  if (op === "init") gotInit(arg || {});
   await ready;
   let frame = null, error = null;
   try {
@@ -96,5 +93,7 @@ onmessage = async (ev) => {
   if (frame && frame.px) transfer.push(frame.px.buffer);
   if (frame && frame.flash) frame.flash.forEach((b) => transfer.push(b.buffer));
   postMessage({ type: "result", id, frame, error }, transfer);
-  if (op !== "frame") saveSoon();
+  if (sim && !["frame", "boot", "restarting", "init"].includes(op)) {
+    try { postMessage({ type: "state", text: sim.export_state() }); } catch (e) { console.warn("state", e); }
+  }
 };

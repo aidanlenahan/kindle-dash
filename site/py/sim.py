@@ -17,6 +17,7 @@ os.environ.setdefault("KDASH_HOME", "/kdash")
 
 import kdcore  # noqa: E402
 import kdash  # noqa: E402
+import kdscreens  # noqa: E402
 import demo  # noqa: E402
 from PIL import Image, ImageDraw, ImageOps  # noqa: E402
 from kdcore import load_config, read_json, settings, ui_state, write_json  # noqa: E402
@@ -55,6 +56,16 @@ kdcore.ThreadPoolExecutor = _SyncExecutor
 threading.Thread.start = lambda self: self.run()
 kdcore._probe = demo.probe
 kdcore.time.sleep = lambda s: None          # spotify_control waits for Spotify; the demo player is instant
+
+# News and stocks are a fixed snapshot (a browser can't fetch them): say so, and don't warn that they're old.
+SNAPSHOT_DATE = "Dec 17, 2026"
+FROZEN = {"Headlines", "Stocks"}
+kdash.stale_sources = lambda seen, now=None: [x for x in kdcore.stale_sources(seen, now) if x[0] not in FROZEN]
+kdscreens._stocks_status = lambda qs, now, s: f"Snapshot · {SNAPSHOT_DATE}"
+
+# What localStorage keeps between visits: the dashboard's own state, not caches.
+KEEP = ["ui.json", "settings.json", "timers.json", "habits.json", "tally.json", "pomodoro.json", "board.json",
+        "battery_alert.json", "kindle.json", "demo_spotify.json", "demo_tasks.json"]
 
 BATTERY = "86"
 _last = {"minute": None, "board": 0.0, "sp_sig": None, "sp_push": 0.0, "sp_poll": 0.0, "dark": None,
@@ -134,33 +145,53 @@ def setup(snapdir: str | None = None) -> None:
     news/stocks snapshot the site build made (a browser can't fetch those itself)."""
     st = kdcore.STATE
     st.mkdir(parents=True, exist_ok=True)
-    write_json("kindle.json", {"battery": BATTERY, "plugged": True, "wifi": 62,
-                               "seen": datetime.now().isoformat(timespec="seconds")})
+    global BATTERY
+    k = read_json("kindle.json", None) or {"battery": BATTERY, "plugged": True, "wifi": 62}
+    BATTERY = str(k.get("battery", BATTERY))
+    k["seen"] = datetime.now().isoformat(timespec="seconds")
+    write_json("kindle.json", k)
     write_json("spotify.json", {"access_token": "demo", "refresh_token": "demo", "expires": 4e9,
                                 "scope": kdcore.SPOTIFY_SCOPES})
     cfg = _cfg()
     if time.time() - read_json("homelab.json", {}).get("t", 0) > 3600:
         write_json("homelab.json", demo.homelab_history(cfg["homelab"]["hosts"]))
-    now = time.time()
     snap = Path(snapdir) if snapdir else None
     for f in (sorted(snap.rglob("*")) if snap and snap.is_dir() else []):
         if not f.is_file() or f.name == "manifest.json":
             continue
         path = st / f.relative_to(snap)
         path.parent.mkdir(parents=True, exist_ok=True)
-        if f.suffix == ".json":
-            j = json.loads(f.read_text())
-            if isinstance(j, dict) and "t" in j:
-                j["t"] = now                     # the snapshot counts as fresh: it's the newest there is
-            path.write_text(json.dumps(j))
-        else:
-            path.write_bytes(f.read_bytes())
+        path.write_bytes(f.read_bytes())        # real timestamps: refetching fails, so the cache answers
     kdcore.safe(kdcore.board_poll, cfg, settings(cfg))   # the demo notes are on the board from the start
     _last["board"] = time.time()
     ui = ui_state()
     ui.update(last_key=datetime.now().isoformat(timespec="seconds"), asleep=False, alert=None)
     write_json("ui.json", ui)
     _last["minute"] = datetime.now().strftime("%H%M")
+
+
+def export_state() -> str:
+    """The files worth keeping, as JSON text for localStorage."""
+    out = {}
+    for name in KEEP:
+        f = kdcore.STATE / name
+        if f.exists():
+            out[name] = json.loads(f.read_text())
+    return json.dumps(out, separators=(",", ":"))
+
+
+def import_state(text: str | None) -> None:
+    """Put a saved state back (before setup)."""
+    if not text:
+        return
+    try:
+        saved = json.loads(text)
+    except ValueError:
+        return
+    kdcore.STATE.mkdir(parents=True, exist_ok=True)
+    for name, data in saved.items():
+        if name in KEEP:
+            write_json(name, data)
 
 
 def reset() -> None:
