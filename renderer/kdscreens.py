@@ -676,7 +676,9 @@ def screen_rain(c: Ctx) -> None:
         tx(c, (x0 + 125, y), deg(hr["temperature_2m"][j]), "bold", 20)
         p = hr["precipitation_probability"][j] or 0
         bx = x0 + 185
-        d.rectangle([bx, y - 14, bx + (x1 - bx - 135) * p / 100, y - 2], fill=0 if p >= 50 else 150)
+        room = x1 - bx - 135                  # none in landscape: the percentage is enough there
+        if room > 0:
+            d.rectangle([bx, y - 14, bx + room * p / 100, y - 2], fill=0 if p >= 50 else 150)
         tx(c, (x1 - 70, y), f"{p}%", "regular", 18, anchor="rs")
         tx(c, (x1, y), f"{round(hr['wind_speed_10m'][j])}", "regular", 18, 90, "rs")
         y += 38 if not c.land else 40
