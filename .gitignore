@@ -17,3 +17,10 @@ kindle/kdash.conf
 renderer/config.toml
 renderer/state/
 PLAN.md
+
+# secrets
+.env.*
+!.env.example
+*.pem
+*.keystore
+*.jks
