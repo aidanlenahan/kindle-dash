@@ -35,6 +35,14 @@ python3 -m venv .venv && .venv/bin/pip install pillow requests
 Add `land` for landscape: `render out/timers.png timers land`. To set your location or feeds, copy
 `renderer/config.example.toml` to `renderer/config.toml` and edit it.
 
+## Tests
+
+The tests draw every screen in both orientations, without calling any real service:
+
+```sh
+.venv/bin/python -m unittest discover -s tests
+```
+
 ## Run it on a Kindle
 
 **Jailbreaking can break your Kindle.** Read [docs/jailbreak.md](docs/jailbreak.md) first. These scripts are written for
